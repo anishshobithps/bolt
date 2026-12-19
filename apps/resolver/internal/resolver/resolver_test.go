@@ -25,12 +25,16 @@ func (f *fakeSources) Resolve(_ context.Context, query string, _ uint32) (*boltv
 
 func (f *fakeSources) Stream(context.Context, string) (*source.Stream, error) {
 	f.calls.Add(1)
-	return &source.Stream{Stream: &boltv1.Stream{Url: "https://cdn.example/a"}, ExpiresAt: f.expiresAt}, nil
+	return &source.Stream{Stream: f.stream(), ExpiresAt: f.expiresAt}, nil
+}
+
+func (f *fakeSources) stream() *boltv1.Stream {
+	return &boltv1.Stream{Url: "https://cdn.example/a", SourceAddress: "2001:db8::1"}
 }
 
 func TestResolveDeduplicatesConcurrentLookups(t *testing.T) {
 	sources := &fakeSources{gate: make(chan struct{})}
-	service := New(sources)
+	service := New(sources, nil)
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
@@ -49,7 +53,7 @@ func TestResolveDeduplicatesConcurrentLookups(t *testing.T) {
 
 func TestResolveStreamCachesWithoutAnExpiry(t *testing.T) {
 	sources := &fakeSources{}
-	service := New(sources)
+	service := New(sources, nil)
 	for range 3 {
 		if _, err := service.ResolveStream(context.Background(), "https://youtu.be/a"); err != nil {
 			t.Fatal(err)
@@ -62,7 +66,7 @@ func TestResolveStreamCachesWithoutAnExpiry(t *testing.T) {
 
 func TestResolveStreamRefetchesExpiredStreams(t *testing.T) {
 	sources := &fakeSources{expiresAt: time.Now().Add(-time.Minute)}
-	service := New(sources)
+	service := New(sources, nil)
 	for range 3 {
 		if _, err := service.ResolveStream(context.Background(), "https://youtu.be/a"); err != nil {
 			t.Fatal(err)

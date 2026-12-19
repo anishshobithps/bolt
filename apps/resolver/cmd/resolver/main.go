@@ -16,6 +16,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	boltv1 "github.com/anishshobithps/bolt/apps/resolver/gen/bolt/v1"
+	"github.com/anishshobithps/bolt/apps/resolver/internal/cache"
 	"github.com/anishshobithps/bolt/apps/resolver/internal/resolver"
 	"github.com/anishshobithps/bolt/apps/resolver/internal/routeplanner"
 	"github.com/anishshobithps/bolt/apps/resolver/internal/server"
@@ -46,12 +47,17 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer sources.Close()
+	shared, closeShared, err := newShared(logger)
+	if err != nil {
+		return err
+	}
+	defer closeShared()
 	addr := envOr("BOLT_RESOLVER_ADDR", "127.0.0.1:50052")
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	grpcServer := newGRPCServer(sources, planner, logger)
+	grpcServer := newGRPCServer(sources, shared, planner, logger)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
@@ -130,9 +136,22 @@ func newSources(logger *slog.Logger, planner *routeplanner.Planner, enabled, def
 	return source.NewRegistry(logger, defaultSearch, sources...)
 }
 
-func newGRPCServer(sources *source.Registry, planner *routeplanner.Planner, logger *slog.Logger) *grpc.Server {
+func newShared(logger *slog.Logger) (cache.Shared, func() error, error) {
+	url := strings.TrimSpace(os.Getenv("BOLT_REDIS_URL"))
+	if url == "" {
+		return cache.None{}, func() error { return nil }, nil
+	}
+	shared, err := cache.NewRedis(url, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("BOLT_REDIS_URL: %w", err)
+	}
+	logger.Info("sharing the resolver cache through redis")
+	return shared, shared.Close, nil
+}
+
+func newGRPCServer(sources *source.Registry, shared cache.Shared, planner *routeplanner.Planner, logger *slog.Logger) *grpc.Server {
 	grpcServer := grpc.NewServer()
-	boltv1.RegisterResolverServiceServer(grpcServer, server.New(resolver.New(sources), planner, logger))
+	boltv1.RegisterResolverServiceServer(grpcServer, server.New(resolver.New(sources, shared), planner, logger))
 	healthpb.RegisterHealthServer(grpcServer, health.NewServer())
 	return grpcServer
 }
