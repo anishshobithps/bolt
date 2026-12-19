@@ -1,10 +1,14 @@
 # Bolt
 
-A Discord music bot built from scratch across three services:
+A Discord music bot built from scratch across three services, plus an operator CLI:
 
 - `apps/gateway`: Elixir. Discord gateway, slash commands, a queue per guild.
-- `apps/engine`: Rust. Voice with DAVE end-to-end encryption, decoding, Opus.
+- `apps/engine`: Rust. Voice with DAVE end-to-end encryption, filters, Opus.
 - `apps/resolver`: Go. Search, metadata and playable stream URLs.
+- `apps/cli`: Go. A Bubble Tea dashboard and commands for the running services.
+
+Postgres keeps settings and queues across restarts, and Redis shares the resolver's
+cache between replicas. Both are optional.
 
 They talk gRPC using the contracts in `proto/bolt/v1`. The design, research and
 version choices are in [docs/architecture.md](docs/architecture.md).
@@ -40,16 +44,21 @@ mise run dev
 | Task | What it does |
 | --- | --- |
 | `mise run proto` | lint the protos and generate Go and Elixir code |
-| `mise run build` | build all three services |
+| `mise run build` | build all three services and the CLI |
 | `mise run check` | format checks, linters and tests for everything |
 | `mise run dev` | run engine, resolver and gateway together |
+| `mise run cli [status\|search\|routes\|free]` | open the dashboard, or run one CLI command |
 | `mise run ipv6:tunnel up\|down\|check` | manage the IPv6 tunnel for IP rotation (Linux, root) |
 
 ## Commands
 
-`/play query [next]`, `/skip`, `/back`, `/pause`, `/resume`, `/stop`, `/leave`,
-`/nowplaying`, `/queue`, `/shuffle`, `/volume percent`, `/seek seconds`,
-`/loop off|track|queue`, `/remove position`, `/move from to`.
+| Group | Commands |
+| --- | --- |
+| Playback | `/play query [next]`, `/skip`, `/back`, `/pause`, `/resume`, `/stop`, `/leave`, `/nowplaying`, `/seek seconds`, `/loop mode` |
+| `/queue` | `show [page]`, `shuffle`, `remove position`, `move from to` |
+| `/sound` | `show`, `volume percent`, `filters [eq] [normalize] [compressor]`, `crossfade seconds`, `gapless enabled` |
+| `/help` | every command |
+| `/owner` | `status`, `routes`, `free [address]`, `refresh`, for the bot's owners only |
 
 The bot needs the `bot` and `applications.commands` scopes, plus Connect and
 Speak permissions in voice channels.

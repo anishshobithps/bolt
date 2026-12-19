@@ -46,6 +46,8 @@ in that one server right away instead of globally.
 | `BOLT_SOURCES` | `youtube,ytdlp` | resolver | Enabled sources, in priority order |
 | `BOLT_DEFAULT_SEARCH` | `ytsearch` | resolver | The prefix used for plain-text searches |
 | `BOLT_YTDLP_BIN` | `yt-dlp` | resolver | Path to the yt-dlp binary |
+| `BOLT_DATABASE_URL` | off | gateway | Postgres for guild settings and saved queues. The gateway boots without it reachable and runs the migrations once it answers |
+| `BOLT_REDIS_URL` | off | resolver | Redis shared by every resolver replica as a second cache layer, so replicas and restarts reuse lookups. Without it each replica keeps only its own in-memory cache |
 | `BOLT_IP_*`, `BOLT_TUNNEL_*` | off | resolver, tunnel script | IP rotation, covered [below](#ip-rotation-with-a-tunnel-broker) |
 
 ## Run
@@ -67,7 +69,39 @@ The gateway usually starts before the engine, so the first second or two often s
 retries every 2 seconds and connects as soon as the engine listens. Ignore it.
 
 Then join a voice channel and run `/play never gonna give you up`. Searches go to
-YouTube by default. `/play scsearch: lofi` searches SoundCloud instead.
+YouTube by default. `/play scsearch: lofi` searches SoundCloud instead. `/help` lists
+every command.
+
+## Owner tools
+
+Bolt reads its owners from Discord on every READY: the user who owns the application, or
+for a team-owned application the team owner and its admins. There is nothing to set.
+They can run `/owner status`, `/owner routes`, `/owner free [address]` and
+`/owner refresh`, which registers the slash commands again. `/owner` is hidden from
+members without Administrator and refused for anyone who isn't an owner.
+
+## CLI
+
+```bash
+mise run cli
+```
+
+This opens a live dashboard of the engine nodes and the resolver. Press `/` to search,
+`f` to free banned addresses, `r` to refresh and `q` to quit. The same binary runs one-off
+commands:
+
+```bash
+mise run cli status
+```
+
+```bash
+mise run cli search daft punk
+```
+
+`routes` shows IP rotation and `free [ADDR...]` frees banned addresses, all of them when
+none are given. It reads `BOLT_ENGINE_NODES`, `BOLT_ENGINE_DNS`, `BOLT_ENGINE_ADDR` and
+`BOLT_RESOLVER_ADDR`, or `-engines` and `-resolver`. Names expand to every address they
+resolve to, so a Kubernetes headless Service shows each engine pod.
 
 ## Before you commit
 
