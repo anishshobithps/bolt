@@ -1,0 +1,11 @@
+.env
+.mise/
+target/
+apps/engine/target/
+apps/resolver/gen/
+apps/gateway/_build/
+apps/gateway/deps/
+apps/gateway/lib/bolt/proto/
+apps/gateway/*.ez
+erl_crash.dump
+.DS_Store

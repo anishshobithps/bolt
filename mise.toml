@@ -1,0 +1,91 @@
+min_version = "2026.7.0"
+
+[tools]
+erlang = "29.2"
+elixir = "1.20.5-otp-29"
+rust = { version = "1.100.1", components = "clippy,rustfmt" }
+go = "1.27.5"
+protoc = "37.0"
+buf = "1.76.0"
+protoc-gen-go = "1.36.12"
+protoc-gen-go-grpc = "1.6.2"
+yt-dlp = "2026.12.12"
+deno = "2.9.9"
+
+[env]
+_.file = ".env"
+_.path = ["{{config_root}}/.mise/bin"]
+MIX_HOME = "{{config_root}}/.mise/mix"
+HEX_HOME = "{{config_root}}/.mise/hex"
+BOLT_ENGINE_ADDR = "127.0.0.1:50051"
+BOLT_RESOLVER_ADDR = "127.0.0.1:50052"
+
+[settings]
+experimental = true
+
+[tasks.setup]
+description = "Install Hex, Rebar and the Elixir protobuf plugin"
+run = [
+  "mix local.hex --force --if-missing",
+  "mix local.rebar --force --if-missing",
+  "mix escript.install hex protobuf 0.17.1 --force",
+  "mkdir -p .mise/bin && ln -sf \"$MIX_HOME/escripts/protoc-gen-elixir\" .mise/bin/protoc-gen-elixir",
+]
+
+[tasks.proto]
+description = "Lint and generate Go and Elixir code from proto/"
+sources = ["proto/**/*.proto", "buf.yaml", "buf.gen.yaml"]
+outputs = ["apps/resolver/gen/**/*.go", "apps/gateway/lib/bolt/proto/**/*.ex"]
+run = ["buf lint", "buf generate"]
+
+[tasks."build:engine"]
+description = "Build the Rust audio engine"
+dir = "apps/engine"
+run = "cargo build --release"
+
+[tasks."build:resolver"]
+description = "Build the Go resolver"
+depends = ["proto"]
+dir = "apps/resolver"
+run = "go build -o ../../target/resolver ./cmd/resolver"
+
+[tasks."build:gateway"]
+description = "Compile the Elixir gateway"
+depends = ["proto"]
+dir = "apps/gateway"
+run = ["mix deps.get", "mix compile --warnings-as-errors"]
+
+[tasks.build]
+description = "Build every service"
+depends = ["build:engine", "build:resolver", "build:gateway"]
+
+[tasks."dev:engine"]
+dir = "apps/engine"
+run = "cargo run"
+
+[tasks."dev:resolver"]
+depends = ["proto"]
+dir = "apps/resolver"
+run = "go run ./cmd/resolver"
+
+[tasks."dev:gateway"]
+depends = ["proto"]
+dir = "apps/gateway"
+run = "mix run --no-halt"
+
+[tasks.dev]
+description = "Run engine, resolver and gateway together"
+depends = ["dev:engine", "dev:resolver", "dev:gateway"]
+
+[tasks."ipv6:tunnel"]
+description = "Bring the tunnel broker IPv6 block up, down or check it (Linux, needs root): up | down | check"
+run = "sudo -E scripts/ipv6-tunnel.sh"
+
+[tasks.check]
+description = "Format checks, lints and tests for all services"
+run = [
+  "buf lint",
+  "cd apps/engine && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+  "cd apps/resolver && gofmt -l . | (! grep .) && go vet ./... && go test ./...",
+  "cd apps/gateway && mix format --check-formatted && mix test",
+]

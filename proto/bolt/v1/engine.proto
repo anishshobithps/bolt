@@ -1,0 +1,227 @@
+syntax = "proto3";
+
+package bolt.v1;
+
+import "bolt/v1/track.proto";
+
+service EngineService {
+  rpc Connect(ConnectRequest) returns (ConnectResponse);
+  rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
+  rpc Play(PlayRequest) returns (PlayResponse);
+  rpc Pause(PauseRequest) returns (PauseResponse);
+  rpc Resume(ResumeRequest) returns (ResumeResponse);
+  rpc Stop(StopRequest) returns (StopResponse);
+  rpc Seek(SeekRequest) returns (SeekResponse);
+  rpc SetVolume(SetVolumeRequest) returns (SetVolumeResponse);
+  rpc SetBitrate(SetBitrateRequest) returns (SetBitrateResponse);
+  rpc GetPlayer(GetPlayerRequest) returns (GetPlayerResponse);
+  rpc GetStats(GetStatsRequest) returns (GetStatsResponse);
+  rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse);
+}
+
+message ConnectRequest {
+  uint64 guild_id = 1;
+  uint64 channel_id = 2;
+  uint64 user_id = 3;
+  string session_id = 4;
+  string endpoint = 5;
+  string token = 6;
+}
+
+message ConnectResponse {}
+
+message DisconnectRequest {
+  uint64 guild_id = 1;
+}
+
+message DisconnectResponse {}
+
+message PlayRequest {
+  uint64 guild_id = 1;
+  Track track = 2;
+  Stream stream = 3;
+  uint64 start_ms = 4;
+  optional float volume = 5;
+  bool paused = 6;
+}
+
+message PlayResponse {}
+
+message PauseRequest {
+  uint64 guild_id = 1;
+}
+
+message PauseResponse {}
+
+message ResumeRequest {
+  uint64 guild_id = 1;
+}
+
+message ResumeResponse {}
+
+message StopRequest {
+  uint64 guild_id = 1;
+}
+
+message StopResponse {}
+
+message SeekRequest {
+  uint64 guild_id = 1;
+  uint64 position_ms = 2;
+}
+
+message SeekResponse {
+  uint64 position_ms = 1;
+}
+
+message SetVolumeRequest {
+  uint64 guild_id = 1;
+  float volume = 2;
+}
+
+message SetVolumeResponse {}
+
+message SetBitrateRequest {
+  uint64 guild_id = 1;
+  uint32 bitrate_bps = 2;
+}
+
+message SetBitrateResponse {}
+
+message GetPlayerRequest {
+  uint64 guild_id = 1;
+}
+
+message GetPlayerResponse {
+  PlayerState state = 1;
+}
+
+message GetStatsRequest {}
+
+message GetStatsResponse {
+  EngineStats stats = 1;
+}
+
+message SubscribeRequest {}
+
+message SubscribeResponse {
+  uint64 guild_id = 1;
+  uint64 timestamp_ms = 2;
+  oneof event {
+    TrackLoading track_loading = 10;
+    TrackStarted track_started = 11;
+    TrackPaused track_paused = 12;
+    TrackResumed track_resumed = 13;
+    TrackSeeked track_seeked = 14;
+    TrackEnded track_ended = 15;
+    TrackFailed track_failed = 16;
+    TrackStuck track_stuck = 17;
+    VolumeChanged volume_changed = 18;
+    PlayerState player_update = 19;
+    VoiceConnected voice_connected = 30;
+    VoiceReconnected voice_reconnected = 31;
+    VoiceDisconnected voice_disconnected = 32;
+    EngineStats engine_stats = 40;
+  }
+}
+
+enum PlaybackStatus {
+  PLAYBACK_STATUS_UNSPECIFIED = 0;
+  PLAYBACK_STATUS_IDLE = 1;
+  PLAYBACK_STATUS_PLAYING = 2;
+  PLAYBACK_STATUS_PAUSED = 3;
+}
+
+message PlayerState {
+  string track_id = 1;
+  PlaybackStatus status = 2;
+  uint64 position_ms = 3;
+  float volume = 4;
+  bool connected = 5;
+}
+
+message EngineStats {
+  uint32 players = 1;
+  uint32 playing_players = 2;
+  uint64 uptime_ms = 3;
+  bool draining = 4;
+}
+
+message TrackLoading {
+  string track_id = 1;
+}
+
+message TrackStarted {
+  string track_id = 1;
+  uint64 position_ms = 2;
+}
+
+message TrackPaused {
+  string track_id = 1;
+  uint64 position_ms = 2;
+}
+
+message TrackResumed {
+  string track_id = 1;
+  uint64 position_ms = 2;
+}
+
+message TrackSeeked {
+  string track_id = 1;
+  uint64 position_ms = 2;
+}
+
+enum TrackEndReason {
+  TRACK_END_REASON_UNSPECIFIED = 0;
+  TRACK_END_REASON_FINISHED = 1;
+  TRACK_END_REASON_STOPPED = 2;
+  TRACK_END_REASON_REPLACED = 3;
+  TRACK_END_REASON_FAILED = 4;
+  TRACK_END_REASON_DISCONNECTED = 5;
+}
+
+message TrackEnded {
+  string track_id = 1;
+  TrackEndReason reason = 2;
+  uint64 position_ms = 3;
+}
+
+message TrackFailed {
+  string track_id = 1;
+  string message = 2;
+}
+
+message TrackStuck {
+  string track_id = 1;
+  uint64 position_ms = 2;
+  uint64 stalled_ms = 3;
+}
+
+message VolumeChanged {
+  float volume = 1;
+}
+
+message VoiceConnected {
+  uint64 channel_id = 1;
+  uint32 ssrc = 2;
+  string server = 3;
+}
+
+message VoiceReconnected {
+  uint64 channel_id = 1;
+  uint32 ssrc = 2;
+}
+
+enum DisconnectPhase {
+  DISCONNECT_PHASE_UNSPECIFIED = 0;
+  DISCONNECT_PHASE_CONNECT = 1;
+  DISCONNECT_PHASE_RECONNECT = 2;
+  DISCONNECT_PHASE_RUNTIME = 3;
+}
+
+message VoiceDisconnected {
+  uint64 channel_id = 1;
+  DisconnectPhase phase = 2;
+  string reason = 3;
+  uint32 close_code = 4;
+}

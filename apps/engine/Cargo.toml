@@ -1,0 +1,31 @@
+[package]
+name = "bolt-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+songbird = { version = "0.6.1", default-features = false, features = ["driver", "rustls", "tws"] }
+symphonia = { version = "0.5.5", default-features = false, features = ["mkv", "isomp4", "ogg", "aac", "mp3", "flac", "wav", "pcm", "vorbis"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "stream"] }
+tonic = "0.14.11"
+tonic-prost = "0.14.11"
+tonic-health = "0.14.11"
+prost = "0.14.6"
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "sync"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+dashmap = "6.2.1"
+async-trait = "0.1"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[build-dependencies]
+tonic-prost-build = "0.14.11"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"

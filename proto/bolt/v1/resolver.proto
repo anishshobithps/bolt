@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package bolt.v1;
+
+import "bolt/v1/track.proto";
+
+service ResolverService {
+  rpc Resolve(ResolveRequest) returns (ResolveResponse);
+  rpc ResolveStream(ResolveStreamRequest) returns (ResolveStreamResponse);
+  rpc GetRoutePlanner(GetRoutePlannerRequest) returns (GetRoutePlannerResponse);
+  rpc FreeAddresses(FreeAddressesRequest) returns (FreeAddressesResponse);
+}
+
+message ResolveRequest {
+  string query = 1;
+  uint32 limit = 2;
+}
+
+message ResolveResponse {
+  repeated Track tracks = 1;
+  string playlist_title = 2;
+}
+
+message ResolveStreamRequest {
+  string uri = 1;
+}
+
+message ResolveStreamResponse {
+  Stream stream = 1;
+}
+
+message GetRoutePlannerRequest {}
+
+message GetRoutePlannerResponse {
+  bool enabled = 1;
+  string strategy = 2;
+  repeated string ip_blocks = 3;
+  string block_size = 4;
+  string current_address = 5;
+  uint64 rotations = 6;
+  repeated FailingAddress failing_addresses = 7;
+}
+
+message FailingAddress {
+  string address = 1;
+  int64 failing_since_ms = 2;
+}
+
+message FreeAddressesRequest {
+  repeated string addresses = 1;
+}
+
+message FreeAddressesResponse {
+  uint32 freed = 1;
+}

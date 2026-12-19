@@ -1,0 +1,17 @@
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/anishshobithps/bolt/apps/resolver/gen
+plugins:
+  - local: protoc-gen-go
+    out: apps/resolver/gen
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: apps/resolver/gen
+    opt: paths=source_relative
+  - local: protoc-gen-elixir
+    out: apps/gateway/lib/bolt/proto
+    opt: plugins=grpc
