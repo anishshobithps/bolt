@@ -1,4 +1,5 @@
 mod bus;
+mod dsp;
 mod error;
 mod handlers;
 mod http;

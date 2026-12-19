@@ -16,6 +16,8 @@ pub enum EngineError {
     InvalidSourceAddress(String),
     #[error("http client setup failed: {0}")]
     HttpClient(String),
+    #[error("could not open the stream for filters: {0}")]
+    Decode(String),
     #[error("voice connection failed: {0}")]
     Connection(#[from] songbird::error::ConnectionError),
     #[error("track control failed: {0}")]
@@ -35,6 +37,7 @@ impl From<EngineError> for Status {
             }
             EngineError::Connection(_) => Status::unavailable(message),
             EngineError::Control(_) | EngineError::HttpClient(_) => Status::internal(message),
+            EngineError::Decode(_) => Status::unavailable(message),
         }
     }
 }

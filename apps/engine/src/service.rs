@@ -12,6 +12,7 @@ use tokio_stream::{Stream as EventStream, StreamExt};
 use tonic::{Request, Response, Status};
 
 use crate::bus::{EventBus, millis};
+use crate::dsp;
 use crate::error::EngineError;
 use crate::handlers::{TrackMeta, ended_event, player_state};
 use crate::http::HttpClients;
@@ -28,6 +29,7 @@ const MIN_BITRATE: u32 = 8_000;
 const MAX_BITRATE: u32 = 512_000;
 const DEFAULT_VOLUME: f32 = 1.0;
 const MAX_VOLUME: f32 = 5.0;
+const MAX_CROSSFADE_MS: u32 = 12_000;
 
 type Reply<T> = Result<Response<T>, Status>;
 
@@ -130,6 +132,14 @@ fn connection_info(request: ConnectRequest) -> Result<ConnectionInfo, EngineErro
     })
 }
 
+fn filters_of(requested: Filters) -> dsp::Filters {
+    dsp::Filters {
+        eq: dsp::Eq::parse(&requested.eq),
+        normalize: requested.normalize,
+        compressor: requested.compressor,
+    }
+}
+
 fn clamp_volume(requested: f32) -> f32 {
     if requested.is_finite() {
         requested.clamp(0.0, MAX_VOLUME)
@@ -177,10 +187,19 @@ impl EngineService for Engine {
         let guild_id = request.guild_id;
         let track = request.track.ok_or(EngineError::Missing("track"))?;
         let stream = request.stream.ok_or(EngineError::Missing("stream"))?;
+        let filters = self.registry.with(guild_id, |player| player.filters())?;
+        let dsp = filters.get().active();
         let input = self.input(stream)?;
+        let input = if dsp {
+            dsp::prepare(input, filters).await?
+        } else {
+            input
+        };
         let options = PlayOptions {
             volume: request.volume.map_or(DEFAULT_VOLUME, clamp_volume),
             paused: request.paused,
+            crossfade: Duration::from_millis(request.crossfade_ms.min(MAX_CROSSFADE_MS).into()),
+            dsp,
         };
         let meta = TrackMeta::new(track.id);
         let handle = self
@@ -251,6 +270,15 @@ impl EngineService for Engine {
         self.registry
             .with(request.guild_id, |player| player.set_bitrate(bits))?;
         Ok(Response::new(SetBitrateResponse {}))
+    }
+
+    async fn set_filters(&self, request: Request<SetFiltersRequest>) -> Reply<SetFiltersResponse> {
+        let request = request.into_inner();
+        let filters = filters_of(request.filters.unwrap_or_default());
+        let restart_required = self
+            .registry
+            .with(request.guild_id, |player| player.set_filters(filters))?;
+        Ok(Response::new(SetFiltersResponse { restart_required }))
     }
 
     async fn get_player(&self, request: Request<GetPlayerRequest>) -> Reply<GetPlayerResponse> {
