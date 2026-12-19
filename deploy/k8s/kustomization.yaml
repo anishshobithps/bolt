@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bolt
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: bolt
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - config.yaml
+  - postgres.yaml
+  - redis.yaml
+  - resolver.yaml
+  - engine.yaml
+  - gateway.yaml
+secretGenerator:
+  - name: bolt-secrets
+    envs:
+      - secrets.env
+images:
+  - name: bolt/engine
+    newTag: dev
+  - name: bolt/resolver
+    newTag: dev
+  - name: bolt/gateway
+    newTag: dev

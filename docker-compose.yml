@@ -16,6 +16,16 @@ services:
       retries: 20
     restart: unless-stopped
 
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   resolver:
     image: bolt/resolver:dev
     build:
@@ -25,6 +35,10 @@ services:
       BOLT_SOURCES: ${BOLT_SOURCES:-youtube,ytdlp}
       BOLT_DEFAULT_SEARCH: ${BOLT_DEFAULT_SEARCH:-ytsearch}
       BOLT_PLAYLIST_LIMIT: ${BOLT_PLAYLIST_LIMIT:-100}
+      BOLT_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_started
     restart: unless-stopped
 
   engine:

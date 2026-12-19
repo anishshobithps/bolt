@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bolt-gateway
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bolt-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bolt-gateway
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: gateway
+          image: bolt/gateway
+          envFrom:
+            - configMapRef:
+                name: bolt-config
+            - secretRef:
+                name: bolt-secrets
+          env:
+            - name: RELEASE_TMP
+              value: /tmp
+          livenessProbe:
+            exec:
+              command: ["/app/bin/bolt", "pid"]
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

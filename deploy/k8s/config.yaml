@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bolt-config
+data:
+  BOLT_SOURCES: youtube,ytdlp
+  BOLT_DEFAULT_SEARCH: ytsearch
+  BOLT_PLAYLIST_LIMIT: "100"
+  BOLT_ENGINE_NODES: ""
+  BOLT_ENGINE_DNS: bolt-engine:50051
+  BOLT_RESOLVER_ADDR: bolt-resolver:50052
+  BOLT_ENGINE_DRAIN_SECONDS: "25"
+  BOLT_DEV_GUILD_ID: ""
+  RUST_LOG: info

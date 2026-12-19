@@ -9,3 +9,4 @@ apps/gateway/lib/bolt/proto/
 apps/gateway/*.ez
 erl_crash.dump
 .DS_Store
+deploy/k8s/secrets.env
