@@ -1,7 +1,14 @@
 defmodule Bolt.Resolver do
   @moduledoc "Client for the Go source resolver."
 
-  alias Bolt.V1.{ResolveRequest, ResolveStreamRequest, ResolveStreamResponse}
+  alias Bolt.V1.{
+    FreeAddressesRequest,
+    GetRoutePlannerRequest,
+    ResolveRequest,
+    ResolveStreamRequest,
+    ResolveStreamResponse
+  }
+
   alias Bolt.V1.ResolverService.Stub
   alias GRPC.Client.Connection
 
@@ -17,6 +24,11 @@ defmodule Bolt.Resolver do
       {:ok, stream}
     end
   end
+
+  def route_planner, do: call(&Stub.get_route_planner/3, %GetRoutePlannerRequest{})
+
+  def free_addresses(addresses),
+    do: call(&Stub.free_addresses/3, %FreeAddressesRequest{addresses: addresses})
 
   def warm(uri) do
     Task.Supervisor.start_child(Bolt.TaskSupervisor, fn -> resolve_stream(uri) end)

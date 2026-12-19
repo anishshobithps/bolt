@@ -38,6 +38,9 @@ defmodule Bolt.Discord.Replies do
   def result({:ok, %SeekResponse{position_ms: ms}}, "seek"),
     do: Embeds.success("⏩ Jumped to `#{Format.clock(ms)}`")
 
+  def result({:ok, settings}, name) when name in ~w(filters crossfade gapless),
+    do: Embeds.sound(settings)
+
   def result({:ok, snapshot}, "nowplaying"), do: Embeds.now_playing(snapshot)
   def result({:ok, page}, "queue"), do: Embeds.queue(page)
   def result({:ok, volume}, "volume") when is_float(volume), do: volume_set(volume)
@@ -45,7 +48,7 @@ defmodule Bolt.Discord.Replies do
   def result({:error, _reason}, _name), do: Embeds.error("Something went wrong. Try again.")
   def result(_ok, name), do: Embeds.success(confirmation(name))
 
-  defp volume_set(+0.0), do: Embeds.success("🔇 Muted. `/volume` brings it back.")
+  defp volume_set(+0.0), do: Embeds.success("🔇 Muted. `/sound volume` brings it back.")
   defp volume_set(volume), do: Embeds.success("🔊 Volume set to #{round(volume * 100)}%")
 
   defp loop_set(:off), do: "➡️ Loop is off."

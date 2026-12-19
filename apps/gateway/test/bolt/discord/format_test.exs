@@ -54,4 +54,17 @@ defmodule Bolt.Discord.FormatTest do
     assert Format.mention(42) == "<@42>"
     assert Format.mention(0) == nil
   end
+
+  test "the sound summary lists what is on and says Original when nothing is" do
+    base = %{eq: "flat", normalize: false, compressor: false, crossfade_ms: 0, gapless: false}
+
+    assert Format.sound(base) == "Original"
+
+    assert Format.sound(%{base | eq: "heavy_bass", normalize: true, crossfade_ms: 5_000}) ==
+             "Heavy bass · Normalized · 5s crossfade"
+
+    assert Format.sound(%{base | gapless: true}) == "Gapless"
+    refute Format.filtered?(%{base | gapless: true})
+    assert Format.filtered?(%{base | compressor: true})
+  end
 end

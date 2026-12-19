@@ -2,9 +2,11 @@ defmodule Bolt.Discord.Commands do
   @moduledoc "Slash command definitions, their handlers and `/play` autocomplete."
 
   alias Bolt.{Player, Resolver}
-  alias Bolt.Discord.{Embeds, Format, Replies, Voice}
+  alias Bolt.Discord.{Embeds, Format, Owner, Owners, Replies, Voice}
   alias Bolt.V1.{ResolveResponse, Track}
+  alias Nostrum.Api.ApplicationCommand
 
+  @subcommand 1
   @string 3
   @integer 4
   @boolean 5
@@ -12,6 +14,18 @@ defmodule Bolt.Discord.Commands do
   @suggest_timeout 2_200
   @choice_limit 100
   @min_query 2
+  @eq_presets ~w(flat bass heavy_bass vocal treble soft)
+  @routes %{
+    "queue show" => "queue",
+    "queue shuffle" => "shuffle",
+    "queue remove" => "remove",
+    "queue move" => "move",
+    "sound show" => "sound",
+    "sound volume" => "volume",
+    "sound filters" => "filters",
+    "sound crossfade" => "crossfade",
+    "sound gapless" => "gapless"
+  }
 
   def definitions do
     [
@@ -29,13 +43,6 @@ defmodule Bolt.Discord.Commands do
       command("stop", "Stop and clear the queue"),
       command("leave", "Leave the voice channel"),
       command("nowplaying", "Show the current track with controls"),
-      command("queue", "Show the queue", [
-        option(@integer, "page", "Page number", min_value: 1)
-      ]),
-      command("shuffle", "Shuffle the upcoming tracks"),
-      command("volume", "Set the volume for this server", [
-        option(@integer, "percent", "0 to 200", required: true, min_value: 0, max_value: 200)
-      ]),
       command("seek", "Jump to a position in the track", [
         option(@integer, "seconds", "Position in seconds", required: true, min_value: 0)
       ]),
@@ -45,15 +52,56 @@ defmodule Bolt.Discord.Commands do
           choices: [choice("off"), choice("track"), choice("queue")]
         )
       ]),
-      command("remove", "Remove a track from the queue", [
-        option(@integer, "position", "Queue position", required: true, min_value: 1)
+      command("queue", "See and change the queue", [
+        subcommand("show", "Show the queue", [
+          option(@integer, "page", "Page number", min_value: 1)
+        ]),
+        subcommand("shuffle", "Shuffle the upcoming tracks"),
+        subcommand("remove", "Remove a track from the queue", [
+          option(@integer, "position", "Queue position", required: true, min_value: 1)
+        ]),
+        subcommand("move", "Move a track in the queue", [
+          option(@integer, "from", "Current position", required: true, min_value: 1),
+          option(@integer, "to", "New position", required: true, min_value: 1)
+        ])
       ]),
-      command("move", "Move a track in the queue", [
-        option(@integer, "from", "Current position", required: true, min_value: 1),
-        option(@integer, "to", "New position", required: true, min_value: 1)
-      ])
+      command("sound", "See and change how this server's music sounds", [
+        subcommand("show", "Show the sound settings"),
+        subcommand("volume", "Set the volume", [
+          option(@integer, "percent", "0 to 200", required: true, min_value: 0, max_value: 200)
+        ]),
+        subcommand("filters", "Equalizer, loudness and compression", [
+          option(@string, "eq", "Equalizer preset", choices: Enum.map(@eq_presets, &choice/1)),
+          option(@boolean, "normalize", "Even out loudness between tracks"),
+          option(@boolean, "compressor", "Smooth out loud and quiet parts")
+        ]),
+        subcommand("crossfade", "Blend the end of each track into the next", [
+          option(@integer, "seconds", "0 turns it off, up to 12",
+            required: true,
+            min_value: 0,
+            max_value: 12
+          )
+        ]),
+        subcommand("gapless", "Start the next track without a gap", [
+          option(@boolean, "enabled", "On or off", required: true)
+        ])
+      ]),
+      command("help", "List every command"),
+      Owner.definition()
     ]
   end
+
+  def invocation(%{data: %{name: name} = data}) do
+    case data do
+      %{options: [%{type: @subcommand, name: chosen} = sub]} ->
+        {Map.get(@routes, "#{name} #{chosen}", "#{name} #{chosen}"), values(sub)}
+
+      _ ->
+        {name, values(data)}
+    end
+  end
+
+  def private?(name), do: name == "help" or owner?(name)
 
   def precheck("play", %{guild_id: guild_id, member: member}) do
     case Voice.user_channel(guild_id, member.user_id) do
@@ -62,12 +110,38 @@ defmodule Bolt.Discord.Commands do
     end
   end
 
-  def precheck(_name, _interaction), do: :ok
+  def precheck(name, interaction) do
+    if owner?(name), do: Owner.precheck(interaction), else: :ok
+  end
 
   def run("play", interaction, options), do: play(interaction, options)
 
+  def run("help", %{member: member}, _options),
+    do: Embeds.help(help_sections(Owners.owner?(member.user_id)))
+
+  def run("owner " <> chosen, _interaction, options), do: Owner.run(chosen, options)
+
   def run(name, %{guild_id: guild_id}, options) do
     guild_id |> dispatch(name, options) |> Replies.result(name)
+  end
+
+  def register do
+    case Application.get_env(:bolt, :dev_guild_id) do
+      nil ->
+        ApplicationCommand.bulk_overwrite_global_commands(definitions())
+
+      guild ->
+        ApplicationCommand.bulk_overwrite_guild_commands(String.to_integer(guild), definitions())
+    end
+  end
+
+  def help_sections(owner?) do
+    definitions()
+    |> Enum.reject(&(&1.name == "owner" and not owner?))
+    |> Enum.split_with(&(subcommands(&1) == []))
+    |> then(fn {plain, grouped} ->
+      [{"Playback", Enum.map(plain, &usage(&1.name, &1))} | Enum.map(grouped, &group_section/1)]
+    end)
   end
 
   def autocomplete(%{data: %{options: options}}) when is_list(options) do
@@ -144,6 +218,23 @@ defmodule Bolt.Discord.Commands do
     with :ok <- Player.loop(guild_id, mode), do: {:ok, mode}
   end
 
+  defp dispatch(guild_id, "filters", options) do
+    changes =
+      options
+      |> Map.take(["eq", "normalize", "compressor"])
+      |> Map.new(fn {key, value} -> {String.to_existing_atom(key), value} end)
+
+    Player.settings(guild_id, changes)
+  end
+
+  defp dispatch(guild_id, "sound", _), do: Player.settings(guild_id, %{})
+
+  defp dispatch(guild_id, "crossfade", %{"seconds" => seconds}),
+    do: Player.settings(guild_id, %{crossfade_ms: seconds * 1000})
+
+  defp dispatch(guild_id, "gapless", %{"enabled" => enabled}),
+    do: Player.settings(guild_id, %{gapless: enabled})
+
   defp dispatch(guild_id, "remove", %{"position" => position}),
     do: Player.remove(guild_id, position)
 
@@ -165,8 +256,33 @@ defmodule Bolt.Discord.Commands do
     end
   end
 
+  defp owner?(name), do: String.starts_with?(name, "owner ")
+
+  defp values(%{options: options}) when is_list(options),
+    do: Map.new(options, &{&1.name, &1.value})
+
+  defp values(_data), do: %{}
+
+  defp subcommands(%{options: options}), do: Enum.filter(options, &(&1.type == @subcommand))
+
+  defp group_section(group) do
+    {String.capitalize(group.name),
+     Enum.map(subcommands(group), &usage("#{group.name} #{&1.name}", &1))}
+  end
+
+  defp usage(name, %{description: description} = definition) do
+    arguments = Enum.map(Map.get(definition, :options, []), &argument/1)
+    {Enum.join(["/#{name}" | arguments], " "), description}
+  end
+
+  defp argument(%{required: true, name: name}), do: name
+  defp argument(%{name: name}), do: "[#{name}]"
+
   defp command(name, description, options \\ []),
     do: %{name: name, description: description, options: options}
+
+  defp subcommand(name, description, options \\ []),
+    do: %{type: @subcommand, name: name, description: description, options: options}
 
   defp option(type, name, description, extra \\ []),
     do: Map.merge(%{type: type, name: name, description: description}, Map.new(extra))

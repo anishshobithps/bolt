@@ -47,6 +47,42 @@ defmodule Bolt.Discord.Format do
     |> Enum.sum()
   end
 
+  def eq_label("flat"), do: "Flat"
+  def eq_label("heavy_bass"), do: "Heavy bass"
+  def eq_label(preset), do: String.capitalize(preset)
+
+  def filtered?(settings),
+    do: settings.eq != "flat" or settings.normalize or settings.compressor
+
+  def blend(%{crossfade_ms: ms}) when ms > 0, do: "#{div(ms, 1000)}s crossfade"
+  def blend(%{gapless: true}), do: "Gapless"
+  def blend(_settings), do: "Off"
+
+  def sound(nil), do: nil
+
+  def sound(settings) do
+    parts =
+      [
+        settings.eq != "flat" && eq_label(settings.eq),
+        settings.normalize && "Normalized",
+        settings.compressor && "Compressed",
+        blend(settings) != "Off" && blend(settings)
+      ]
+      |> Enum.filter(&is_binary/1)
+
+    if parts == [], do: "Original", else: Enum.join(parts, " · ")
+  end
+
+  def uptime(ms) when is_integer(ms) do
+    minutes = div(ms, 60_000)
+
+    case {div(minutes, 1_440), div(rem(minutes, 1_440), 60), rem(minutes, 60)} do
+      {0, 0, m} -> "#{m}m"
+      {0, h, m} -> "#{h}h #{m}m"
+      {d, h, _m} -> "#{d}d #{h}h"
+    end
+  end
+
   def mention(id) when is_integer(id) and id > 0, do: "<@#{id}>"
   def mention(_id), do: nil
 

@@ -2,7 +2,7 @@ defmodule Bolt.Discord.Embeds do
   @moduledoc "Discord message payloads: one embed plus its button rows."
 
   alias Bolt.Discord.{Controls, Format}
-  alias Bolt.V1.{ResolveResponse, Track}
+  alias Bolt.V1.{FreeAddressesResponse, GetRoutePlannerResponse, ResolveResponse, Track}
 
   @colors %{
     "youtube" => 0xFF0033,
@@ -15,6 +15,8 @@ defmodule Bolt.Discord.Embeds do
   @success 0x57F287
   @danger 0xED4245
   @preview 5
+  @field_limit 25
+  @banned_shown 10
 
   def now_playing(%{current: nil}), do: notice("Nothing is playing. Add something with `/play`.")
 
@@ -31,7 +33,8 @@ defmodule Bolt.Discord.Embeds do
           field("Requested by", Format.mention(track.requester_id)),
           field("Up next", up_next(snapshot.next)),
           field("Loop", loop_label(snapshot.loop)),
-          field("Volume", "#{round(snapshot.volume * 100)}%")
+          field("Volume", "#{round(snapshot.volume * 100)}%"),
+          field("Sound", Format.sound(Map.get(snapshot, :settings)))
         ],
         footer: %{text: footer(track, snapshot)}
       },
@@ -117,6 +120,74 @@ defmodule Bolt.Discord.Embeds do
     )
   end
 
+  def sound(settings) do
+    message(
+      %{
+        color: @brand,
+        title: "Sound settings",
+        fields: [
+          field("Equalizer", Format.eq_label(settings.eq)),
+          field("Normalize", on_off(settings.normalize)),
+          field("Compressor", on_off(settings.compressor)),
+          field("Crossfade", Format.blend(settings)),
+          field("Volume", "#{round(settings.volume * 100)}%")
+        ],
+        footer: %{text: sound_footer(settings)}
+      },
+      []
+    )
+  end
+
+  def help(sections) do
+    message(
+      %{
+        color: @brand,
+        title: "Bolt commands",
+        fields: Enum.map(sections, fn {title, usages} -> block(title, usage_lines(usages)) end)
+      },
+      []
+    )
+  end
+
+  def status(%{players: players, database: database, nodes: nodes}) do
+    message(
+      %{
+        color: @brand,
+        title: "Bolt status",
+        fields:
+          [field("Players", "#{players}"), field("Database", database)] ++
+            (nodes |> Enum.sort() |> Enum.take(@field_limit - 2) |> Enum.map(&node_field/1))
+      },
+      []
+    )
+  end
+
+  def routes(%GetRoutePlannerResponse{enabled: false}),
+    do: notice("IP rotation is off on this resolver.")
+
+  def routes(%GetRoutePlannerResponse{} = planner) do
+    message(
+      %{
+        color: @brand,
+        title: "IP rotation",
+        fields: [
+          field("Strategy", planner.strategy),
+          field("Block size", planner.block_size),
+          field("Rotations", "#{planner.rotations}"),
+          field("Current address", code(planner.current_address)),
+          block("Blocks", planner.ip_blocks |> Enum.map(&code/1) |> Enum.join("\n")),
+          block("Banned", banned(planner.failing_addresses))
+        ]
+      },
+      []
+    )
+  end
+
+  def freed(%FreeAddressesResponse{freed: 1}), do: success("Freed 1 banned address.")
+  def freed(%FreeAddressesResponse{freed: freed}), do: success("Freed #{freed} banned addresses.")
+
+  def refreshed(count, scope), do: success("Registered #{count} slash commands #{scope}.")
+
   def notice(text), do: message(%{color: @brand, description: text}, [])
   def success(text), do: message(%{color: @success, description: text}, [])
   def error(text), do: message(%{color: @danger, description: text}, [])
@@ -132,6 +203,44 @@ defmodule Bolt.Discord.Embeds do
 
   defp field(_name, nil), do: nil
   defp field(name, value), do: %{name: name, value: value, inline: true}
+
+  defp block(name, ""), do: %{name: name, value: "None", inline: false}
+  defp block(name, value), do: %{name: name, value: value, inline: false}
+
+  defp usage_lines(usages),
+    do: Enum.map_join(usages, "\n", fn {usage, description} -> "`#{usage}` #{description}" end)
+
+  defp node_field({address, node}), do: block("Engine #{address}", node_line(node))
+
+  defp node_line(%{status: status, guilds: guilds, stats: stats}),
+    do: Enum.join(["#{node_status(status)}", "#{guilds} guilds" | stats_line(stats)], " · ")
+
+  defp node_status(:up), do: "🟢 Up"
+  defp node_status(:draining), do: "🟡 Draining"
+  defp node_status(_status), do: "🔴 Down"
+
+  defp stats_line(nil), do: []
+
+  defp stats_line(stats),
+    do: [
+      "#{stats.playing_players}/#{stats.players} playing",
+      "up #{Format.uptime(stats.uptime_ms)}"
+    ]
+
+  defp banned([]), do: ""
+
+  defp banned(failing) do
+    shown =
+      failing
+      |> Enum.take(@banned_shown)
+      |> Enum.map(&"#{code(&1.address)} #{Format.relative(div(&1.failing_since_ms, 1000))}")
+
+    more = length(failing) - @banned_shown
+    Enum.join(if(more > 0, do: shown ++ ["and #{more} more"], else: shown), "\n")
+  end
+
+  defp code(""), do: "None"
+  defp code(value), do: "`#{value}`"
 
   defp picture(%Track{artwork_url: url}) when is_binary(url) and url != "", do: %{url: url}
   defp picture(_track), do: nil
@@ -206,6 +315,15 @@ defmodule Bolt.Discord.Embeds do
         else: "#{Format.clock(page.position_ms)} / #{Format.clock(track.duration_ms)}"
 
     ["**Now:** #{Format.link(track, 56)} · `#{position}`", ""]
+  end
+
+  defp on_off(true), do: "On"
+  defp on_off(_), do: "Off"
+
+  defp sound_footer(settings) do
+    if Format.filtered?(settings),
+      do: "Filters re-encode the audio. Turn them all off to play the original stream.",
+      else: "No filters: the original stream plays untouched."
   end
 
   defp queue_footer(page) do

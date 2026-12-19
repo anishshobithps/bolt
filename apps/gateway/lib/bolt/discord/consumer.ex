@@ -6,8 +6,8 @@ defmodule Bolt.Discord.Consumer do
   require Logger
 
   alias Bolt.{Player, Restore}
-  alias Bolt.Discord.{Commands, Controls, Voice}
-  alias Nostrum.Api.{ApplicationCommand, Interaction}
+  alias Bolt.Discord.{Commands, Controls, Owners, Voice}
+  alias Nostrum.Api.Interaction
 
   @command 2
   @component 3
@@ -20,6 +20,7 @@ defmodule Bolt.Discord.Consumer do
   @impl true
   def handle_event({:READY, _ready, _ws}) do
     register_commands()
+    Owners.refresh()
     Restore.once()
   end
 
@@ -46,11 +47,13 @@ defmodule Bolt.Discord.Consumer do
     respond(interaction, type, data)
   end
 
-  defp interact(%{type: @command, data: %{name: name}} = interaction) do
+  defp interact(%{type: @command} = interaction) do
+    {name, options} = Commands.invocation(interaction)
+
     case Commands.precheck(name, interaction) do
       :ok ->
-        Interaction.create_response(interaction, %{type: @deferred})
-        payload = Commands.run(name, interaction, options(interaction))
+        Interaction.create_response(interaction, deferral(name))
+        payload = Commands.run(name, interaction, options)
         Interaction.edit_response(interaction, payload)
 
       {:error, payload} ->
@@ -67,25 +70,14 @@ defmodule Bolt.Discord.Consumer do
     end
   end
 
-  defp options(%{data: %{options: options}}) when is_list(options),
-    do: Map.new(options, &{&1.name, &1.value})
-
-  defp options(_interaction), do: %{}
+  defp deferral(name) do
+    if Commands.private?(name),
+      do: %{type: @deferred, data: %{flags: @ephemeral}},
+      else: %{type: @deferred}
+  end
 
   defp register_commands do
-    result =
-      case Application.get_env(:bolt, :dev_guild_id) do
-        nil ->
-          ApplicationCommand.bulk_overwrite_global_commands(Commands.definitions())
-
-        guild ->
-          ApplicationCommand.bulk_overwrite_guild_commands(
-            String.to_integer(guild),
-            Commands.definitions()
-          )
-      end
-
-    with {:error, reason} <- result,
+    with {:error, reason} <- Commands.register(),
          do: Logger.error("command registration failed: #{inspect(reason)}")
   end
 end
