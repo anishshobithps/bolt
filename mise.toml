@@ -55,9 +55,15 @@ depends = ["proto"]
 dir = "apps/gateway"
 run = ["mix deps.get", "mix compile --warnings-as-errors"]
 
+[tasks."build:cli"]
+description = "Build the bolt operator CLI"
+depends = ["proto"]
+dir = "apps/cli"
+run = "go build -o ../../target/bolt ./cmd/bolt"
+
 [tasks.build]
-description = "Build every service"
-depends = ["build:engine", "build:resolver", "build:gateway"]
+description = "Build every service and the CLI"
+depends = ["build:engine", "build:resolver", "build:gateway", "build:cli"]
 
 [tasks."dev:engine"]
 dir = "apps/engine"
@@ -73,6 +79,11 @@ depends = ["proto"]
 dir = "apps/gateway"
 run = "mix run --no-halt"
 
+[tasks.cli]
+description = "Open the bolt dashboard, or run a bolt CLI command: status | search QUERY | routes | free [ADDR...]"
+depends = ["build:cli"]
+run = "target/bolt"
+
 [tasks.dev]
 description = "Run engine, resolver and gateway together"
 depends = ["dev:engine", "dev:resolver", "dev:gateway"]
@@ -87,5 +98,6 @@ run = [
   "buf lint",
   "cd apps/engine && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
   "cd apps/resolver && gofmt -l . | (! grep .) && go vet ./... && go test ./...",
+  "cd apps/cli && gofmt -l . | (! grep .) && go vet ./... && go test ./...",
   "cd apps/gateway && mix format --check-formatted && mix test",
 ]
