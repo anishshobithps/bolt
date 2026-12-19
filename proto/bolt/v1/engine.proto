@@ -14,6 +14,7 @@ service EngineService {
   rpc Seek(SeekRequest) returns (SeekResponse);
   rpc SetVolume(SetVolumeRequest) returns (SetVolumeResponse);
   rpc SetBitrate(SetBitrateRequest) returns (SetBitrateResponse);
+  rpc SetFilters(SetFiltersRequest) returns (SetFiltersResponse);
   rpc GetPlayer(GetPlayerRequest) returns (GetPlayerResponse);
   rpc GetStats(GetStatsRequest) returns (GetStatsResponse);
   rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse);
@@ -43,6 +44,7 @@ message PlayRequest {
   uint64 start_ms = 4;
   optional float volume = 5;
   bool paused = 6;
+  uint32 crossfade_ms = 7;
 }
 
 message PlayResponse {}
@@ -80,6 +82,21 @@ message SetVolumeRequest {
 }
 
 message SetVolumeResponse {}
+
+message Filters {
+  string eq = 1;
+  bool normalize = 2;
+  bool compressor = 3;
+}
+
+message SetFiltersRequest {
+  uint64 guild_id = 1;
+  Filters filters = 2;
+}
+
+message SetFiltersResponse {
+  bool restart_required = 1;
+}
 
 message SetBitrateRequest {
   uint64 guild_id = 1;
