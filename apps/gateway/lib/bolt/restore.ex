@@ -1,7 +1,8 @@
 defmodule Bolt.Restore do
   @moduledoc """
-  Brings saved queues back once per boot, after the gateway first reaches Discord.
-  Later READY events, from gateway reconnects, leave running players alone.
+  Brings saved queues back once per boot, after the gateway first reaches Discord and
+  the store is ready. Later READY events, from gateway reconnects, leave running
+  players alone.
   """
 
   require Logger
@@ -20,6 +21,7 @@ defmodule Bolt.Restore do
   end
 
   defp run do
+    Store.await_ready()
     saved = Store.saved_queues()
     Enum.each(saved, &Player.restore/1)
     if saved != [], do: Logger.info("restored #{length(saved)} saved queues")

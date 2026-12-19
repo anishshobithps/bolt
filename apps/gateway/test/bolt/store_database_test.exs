@@ -12,13 +12,39 @@ defmodule Bolt.StoreDatabaseTest do
   defp saved_for(guild_id), do: Enum.find(Store.saved_queues(), &(&1.guild_id == guild_id))
 
   test "a muted volume persists instead of resetting to full" do
-    Store.save_volume(@guild, 0.0)
+    Store.save_settings(@guild, %{Store.defaults() | volume: 0.0})
     Writer.flush()
-    assert Store.volume(@guild) == 0.0
+    assert Store.settings(@guild).volume == 0.0
 
-    Store.save_volume(@guild, 1.4)
+    Store.save_settings(@guild, %{Store.defaults() | volume: 1.4})
     Writer.flush()
-    assert Store.volume(@guild) == 1.4
+    assert Store.settings(@guild).volume == 1.4
+  end
+
+  test "sound settings persist alongside volume" do
+    sound = %{Store.defaults() | eq: "bass", normalize: true, crossfade_ms: 5_000, gapless: true}
+    Store.save_settings(@guild, sound)
+    Writer.flush()
+    assert Store.settings(@guild) == sound
+  end
+
+  test "a partial change keeps the other stored settings" do
+    Store.save_settings(@guild, %{Store.defaults() | eq: "vocal", crossfade_ms: 3_000})
+    Writer.flush()
+
+    Store.save_settings(@guild, %{volume: 0.4})
+    Store.save_settings(@guild, %{normalize: true})
+    Writer.flush()
+
+    assert %{volume: 0.4, normalize: true, eq: "vocal", crossfade_ms: 3_000} =
+             Store.settings(@guild)
+  end
+
+  test "a first partial change fills the rest with defaults" do
+    guild = @guild + 1
+    Store.save_settings(guild, %{gapless: true})
+    Writer.flush()
+    assert Store.settings(guild) == %{Store.defaults() | gapless: true}
   end
 
   test "queues are saved, overwritten by newer saves and forgotten" do

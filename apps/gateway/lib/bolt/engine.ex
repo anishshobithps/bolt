@@ -15,6 +15,7 @@ defmodule Bolt.Engine do
     ResumeRequest,
     SeekRequest,
     SetBitrateRequest,
+    SetFiltersRequest,
     SetVolumeRequest,
     StopRequest,
     SubscribeRequest
@@ -49,7 +50,8 @@ defmodule Bolt.Engine do
       track: track,
       stream: stream,
       start_ms: Keyword.get(opts, :start_ms, 0),
-      volume: Keyword.get(opts, :volume, 1.0)
+      volume: Keyword.get(opts, :volume, 1.0),
+      crossfade_ms: Keyword.get(opts, :crossfade_ms, 0)
     }
 
     owned(guild_id, &Stub.play/3, request)
@@ -68,6 +70,11 @@ defmodule Bolt.Engine do
   def set_bitrate(guild_id, bitrate_bps) do
     request = %SetBitrateRequest{guild_id: guild_id, bitrate_bps: bitrate_bps}
     owned(guild_id, &Stub.set_bitrate/3, request)
+  end
+
+  def set_filters(guild_id, filters) do
+    request = %SetFiltersRequest{guild_id: guild_id, filters: filters}
+    owned(guild_id, &Stub.set_filters/3, request)
   end
 
   def subscribe(address) do

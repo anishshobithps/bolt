@@ -1,8 +1,9 @@
 defmodule Bolt.Store.Writer do
   @moduledoc """
-  Coalesces store writes and applies them off the player processes. Only the newest
-  pending write per guild and kind is kept, and failed writes stay pending for the
-  next flush.
+  Coalesces store writes and applies them off the player processes. Pending settings
+  changes for a guild merge, so a write touches only the fields that changed; for
+  queues only the newest pending write is kept. Writes wait until the migrations have
+  run, and failed writes stay pending for the next flush.
   """
 
   use GenServer
@@ -11,7 +12,7 @@ defmodule Bolt.Store.Writer do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Bolt.Repo
+  alias Bolt.{Repo, Store}
   alias Bolt.Store.{GuildSetting, SavedQueue}
 
   @flush_ms 500
@@ -31,7 +32,7 @@ defmodule Bolt.Store.Writer do
 
   @impl true
   def handle_cast({:submit, operation}, state) do
-    pending = Map.put(state.pending, key(operation), operation)
+    pending = Map.update(state.pending, key(operation), operation, &combine(&1, operation))
     {:noreply, schedule(%{state | pending: pending}, @flush_ms)}
   end
 
@@ -44,7 +45,13 @@ defmodule Bolt.Store.Writer do
   @impl true
   def terminate(_reason, state), do: write_all(state)
 
+  defp write_all(%{pending: pending} = state) when map_size(pending) == 0, do: state
+
   defp write_all(state) do
+    if Store.ready?(), do: write_pending(state), else: schedule(state, @retry_ms)
+  end
+
+  defp write_pending(state) do
     failed = Map.reject(state.pending, fn {_key, operation} -> apply_operation(operation) end)
     state = %{state | pending: failed}
     if map_size(failed) > 0, do: schedule(state, @retry_ms), else: state
@@ -59,9 +66,9 @@ defmodule Bolt.Store.Writer do
       false
   end
 
-  defp run({:volume, guild_id, volume}) do
-    Repo.insert!(%GuildSetting{guild_id: guild_id, volume: volume},
-      on_conflict: {:replace, [:volume, :updated_at]},
+  defp run({:settings, guild_id, settings}) do
+    Repo.insert!(struct(GuildSetting, Map.put(settings, :guild_id, guild_id)),
+      on_conflict: {:replace, Map.keys(settings) ++ [:updated_at]},
       conflict_target: :guild_id
     )
   end
@@ -77,7 +84,12 @@ defmodule Bolt.Store.Writer do
     Repo.delete_all(from(queue in SavedQueue, where: queue.guild_id == ^guild_id))
   end
 
-  defp key({:volume, guild_id, _}), do: {:volume, guild_id}
+  defp combine({:settings, guild_id, older}, {:settings, guild_id, newer}),
+    do: {:settings, guild_id, Map.merge(older, newer)}
+
+  defp combine(_older, newer), do: newer
+
+  defp key({:settings, guild_id, _}), do: {:settings, guild_id}
   defp key({:queue, guild_id, _}), do: {:queue, guild_id}
   defp key({:forget, guild_id}), do: {:queue, guild_id}
 

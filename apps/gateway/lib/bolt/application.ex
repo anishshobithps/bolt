@@ -15,7 +15,7 @@ defmodule Bolt.Application do
 
   defp store do
     if Bolt.Store.enabled?(),
-      do: [Bolt.Repo, {Ecto.Migrator, repos: [Bolt.Repo]}, Bolt.Store.Writer],
+      do: [Bolt.Repo, Bolt.Store.Migrator, Bolt.Store.Writer],
       else: []
   end
 

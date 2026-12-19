@@ -42,11 +42,12 @@ defmodule Bolt.StoreTest do
     assert restored.upcoming == []
   end
 
+  @tag :no_database
   test "without a database the store reads defaults and writes nothing" do
     refute Store.enabled?()
-    assert Store.volume(1) == 1.0
+    assert Store.settings(1) == Store.defaults()
     assert Store.saved_queues() == []
-    assert Store.save_volume(1, 0.5) == :ok
+    assert Store.save_settings(1, %{Store.defaults() | volume: 0.5}) == :ok
   end
 
   test "a restored queue keeps its order, size and loop mode" do

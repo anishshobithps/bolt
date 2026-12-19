@@ -8,14 +8,16 @@ defmodule Bolt.Player do
 
   require Logger
 
-  alias Bolt.{Engine, Queue, Resolver, Store}
+  alias Bolt.{Engine, Queue, Resolver, Store, Transition}
   alias Bolt.Discord.{Embeds, Format, Notify, Voice}
+  alias Bolt.V1.Filters
 
   @finished [:TRACK_END_REASON_FINISHED, :TRACK_END_REASON_FAILED]
   @kicked_codes [4014, 4022]
   @page_size 10
   @position_save_ms 30_000
   @reconnect_ms 3_000
+  @filter_keys [:eq, :normalize, :compressor]
 
   defstruct [
     :guild_id,
@@ -25,10 +27,11 @@ defmodule Bolt.Player do
     :voice_server,
     :idle_timer,
     :now_playing,
+    :transition_timer,
     connected: false,
     queue: Queue.new(),
     status: :idle,
-    volume: 1.0,
+    settings: %{},
     position_ms: 0,
     position_at: 0,
     saved_at: 0
@@ -67,6 +70,14 @@ defmodule Bolt.Player do
   def remove(guild_id, position), do: call(guild_id, {:remove, position})
   def move(guild_id, from, to), do: call(guild_id, {:move, from, to})
   def snapshot(guild_id), do: call(guild_id, :snapshot)
+
+  def settings(guild_id, changes) do
+    case lookup(guild_id) do
+      nil -> {:ok, save_detached(guild_id, changes)}
+      pid -> GenServer.call(pid, {:settings, changes})
+    end
+  end
+
   def page(guild_id, page), do: call(guild_id, {:page, page})
 
   def voice_state(guild_id, session_id, channel_id),
@@ -113,7 +124,7 @@ defmodule Bolt.Player do
   @impl true
   def init(guild_id) do
     Logger.metadata(guild_id: guild_id)
-    {:ok, %__MODULE__{guild_id: guild_id, volume: Store.volume(guild_id)}}
+    {:ok, %__MODULE__{guild_id: guild_id, settings: Store.settings(guild_id)}}
   end
 
   @impl true
@@ -162,9 +173,17 @@ defmodule Bolt.Player do
 
   def handle_call({:volume, volume}, _from, state) do
     with_engine(Engine.set_volume(state.guild_id, volume), state, fn state ->
-      Store.save_volume(state.guild_id, volume)
-      refresh(%{state | volume: volume})
+      Store.save_settings(state.guild_id, %{volume: volume})
+      refresh(%{state | settings: %{state.settings | volume: volume}})
     end)
+  end
+
+  def handle_call({:settings, changes}, _from, state) do
+    settings = Map.merge(state.settings, changes)
+    Store.save_settings(state.guild_id, changes)
+    state = %{state | settings: settings}
+    state = if Map.take(changes, @filter_keys) == %{}, do: state, else: apply_filters(state)
+    {:reply, {:ok, settings}, state |> schedule_transition() |> refresh()}
   end
 
   def handle_call({:loop, mode}, _from, state),
@@ -242,6 +261,7 @@ defmodule Bolt.Player do
   def handle_info({:connected, :ok}, state) do
     bitrate = Voice.channel_bitrate(state.guild_id, state.channel_id)
     Engine.set_bitrate(state.guild_id, bitrate)
+    Engine.set_filters(state.guild_id, filters_of(state.settings))
     {:noreply, resume_pending(%{state | connected: true})}
   end
 
@@ -253,12 +273,12 @@ defmodule Bolt.Player do
 
   def handle_info(:reconnect, %{connected: false} = state), do: {:noreply, maybe_connect(state)}
 
-  def handle_info({:stream, track_id, start_ms, {:ok, stream}}, state) do
-    if current_id(state) == track_id, do: play(state, stream, start_ms)
+  def handle_info({:stream, track_id, start_ms, crossfade_ms, {:ok, stream}}, state) do
+    if current_id(state) == track_id, do: play(state, stream, start_ms, crossfade_ms)
     {:noreply, state}
   end
 
-  def handle_info({:stream, track_id, _start_ms, {:error, reason}}, state) do
+  def handle_info({:stream, track_id, _start_ms, _crossfade_ms, {:error, reason}}, state) do
     if current_id(state) == track_id do
       Logger.warning("stream resolve failed: #{inspect(reason)}")
       title = Format.link(state.queue.current, 60)
@@ -275,6 +295,16 @@ defmodule Bolt.Player do
     else
       Notify.delete(ref)
       {:noreply, state}
+    end
+  end
+
+  def handle_info({:transition, track_id}, %{status: :playing} = state) do
+    with ^track_id <- current_id(state),
+         {next, queue} when next != nil <- Queue.advance(state.queue) do
+      state = %{state | queue: queue, transition_timer: nil}
+      {:noreply, state |> load(next, 0, overlap_ms(state)) |> changed()}
+    else
+      _ -> {:noreply, state}
     end
   end
 
@@ -316,8 +346,11 @@ defmodule Bolt.Player do
     {:noreply, state}
   end
 
-  defp on_engine({:player_update, %{position_ms: position_ms}}, state),
-    do: {:noreply, state |> at_position(position_ms) |> save_position()}
+  defp on_engine({:player_update, %{track_id: track_id, position_ms: position_ms}}, state) do
+    if current_id(state) == track_id,
+      do: {:noreply, state |> at_position(position_ms) |> save_position()},
+      else: {:noreply, state}
+  end
 
   defp on_engine({:voice_disconnected, %{close_code: code}}, state) when code in @kicked_codes,
     do: {:noreply, %{state | connected: false}}
@@ -391,21 +424,24 @@ defmodule Bolt.Player do
 
   defp restore_start(state), do: %{state | status: :pending}
 
-  defp load(%{connected: false} = state, _track, start_ms),
-    do: %{cancel_idle(state) | status: :pending, position_ms: start_ms}
+  defp load(state, track, start_ms, crossfade_ms \\ 0)
 
-  defp load(state, track, start_ms) do
+  defp load(%{connected: false} = state, _track, start_ms, _crossfade_ms),
+    do: %{cancel_transition(cancel_idle(state)) | status: :pending, position_ms: start_ms}
+
+  defp load(state, track, start_ms, crossfade_ms) do
     parent = self()
 
     Task.Supervisor.start_child(Bolt.TaskSupervisor, fn ->
-      send(parent, {:stream, track.id, start_ms, Resolver.resolve_stream(track.uri)})
+      result = Resolver.resolve_stream(track.uri)
+      send(parent, {:stream, track.id, start_ms, crossfade_ms, result})
     end)
 
-    %{cancel_idle(state) | status: :loading, position_ms: start_ms}
+    %{cancel_transition(cancel_idle(state)) | status: :loading, position_ms: start_ms}
   end
 
-  defp play(state, stream, start_ms) do
-    opts = [start_ms: start_ms, volume: state.volume]
+  defp play(state, stream, start_ms, crossfade_ms) do
+    opts = [start_ms: start_ms, volume: state.settings.volume, crossfade_ms: crossfade_ms]
 
     case Engine.play(state.guild_id, state.queue.current, stream, opts) do
       {:ok, _} -> :ok
@@ -482,7 +518,53 @@ defmodule Bolt.Player do
     do: refresh(%{at_position(state, live_position(state)) | status: status})
 
   defp at_position(state, position_ms),
-    do: %{state | position_ms: position_ms, position_at: now()}
+    do: schedule_transition(%{state | position_ms: position_ms, position_at: now()})
+
+  defp schedule_transition(state) do
+    state = cancel_transition(state)
+
+    case transition_delay(state) do
+      nil ->
+        state
+
+      delay ->
+        timer = Process.send_after(self(), {:transition, current_id(state)}, delay)
+        %{state | transition_timer: timer}
+    end
+  end
+
+  defp cancel_transition(%{transition_timer: nil} = state), do: state
+
+  defp cancel_transition(state) do
+    Process.cancel_timer(state.transition_timer)
+    %{state | transition_timer: nil}
+  end
+
+  defp transition_delay(state),
+    do: Transition.delay(state.status, state.queue, state.settings, live_position(state))
+
+  defp overlap_ms(state), do: Transition.overlap_ms(state.settings)
+
+  defp apply_filters(state) do
+    case Engine.set_filters(state.guild_id, filters_of(state.settings)) do
+      {:ok, %{restart_required: true}} -> restart_current(state)
+      _ -> state
+    end
+  end
+
+  defp restart_current(%{status: status, queue: %Queue{current: track}} = state)
+       when track != nil and status in [:playing, :paused],
+       do: load(state, track, live_position(state))
+
+  defp restart_current(state), do: state
+
+  defp filters_of(settings),
+    do: %Filters{eq: settings.eq, normalize: settings.normalize, compressor: settings.compressor}
+
+  defp save_detached(guild_id, changes) do
+    Store.save_settings(guild_id, changes)
+    Map.merge(Store.settings(guild_id), changes)
+  end
 
   defp post_now_playing(state) do
     parent = self()
@@ -574,7 +656,8 @@ defmodule Bolt.Player do
       status: state.status,
       position_ms: live_position(state),
       ends_at: ends_at(state),
-      volume: state.volume
+      volume: state.settings.volume,
+      settings: state.settings
     }
   end
 
