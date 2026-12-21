@@ -82,16 +82,12 @@ defmodule Bolt.Discord.Controls do
 
   defp press_player(guild_id, user_id, action) do
     with {:ok, snapshot} <- Player.snapshot(guild_id),
-         :ok <- listening(guild_id, user_id, snapshot.channel_id),
+         :ok <- Voice.listening(guild_id, user_id),
          {:ok, _} <- run(guild_id, action, snapshot),
          {:ok, fresh} <- Player.snapshot(guild_id) do
       {@update, Embeds.now_playing(fresh)}
     else
-      {:error, :not_listening} ->
-        ephemeral(Embeds.error("Join the bot's voice channel to use the controls."))
-
-      error ->
-        ephemeral(Replies.result(error, action))
+      error -> ephemeral(Replies.result(error, action))
     end
   end
 
@@ -113,15 +109,6 @@ defmodule Bolt.Discord.Controls do
 
   defp ok(:ok), do: {:ok, nil}
   defp ok(other), do: other
-
-  defp listening(_guild_id, _user_id, nil), do: :ok
-
-  defp listening(guild_id, user_id, channel_id) do
-    case Voice.user_channel(guild_id, user_id) do
-      {:ok, ^channel_id} -> :ok
-      _ -> {:error, :not_listening}
-    end
-  end
 
   defp update_page(guild_id, page), do: {@update, queue_page(guild_id, page)}
 

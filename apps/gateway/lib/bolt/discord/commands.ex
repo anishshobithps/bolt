@@ -15,6 +15,8 @@ defmodule Bolt.Discord.Commands do
   @choice_limit 100
   @min_query 2
   @eq_presets ~w(flat bass heavy_bass vocal treble soft)
+  @controls ~w(skip back pause resume stop leave seek loop shuffle remove move) ++
+              ~w(volume filters crossfade gapless)
   @routes %{
     "queue show" => "queue",
     "queue shuffle" => "shuffle",
@@ -104,10 +106,17 @@ defmodule Bolt.Discord.Commands do
   def private?(name), do: name == "help" or owner?(name)
 
   def precheck("play", %{guild_id: guild_id, member: member}) do
-    case Voice.user_channel(guild_id, member.user_id) do
-      {:ok, _channel} -> :ok
+    with {:ok, _channel} <- Voice.user_channel(guild_id, member.user_id),
+         :ok <- Voice.available(guild_id, member.user_id) do
+      :ok
+    else
       error -> {:error, Replies.play_error(error)}
     end
+  end
+
+  def precheck(name, %{guild_id: guild_id, member: member}) when name in @controls do
+    with {:error, _} = error <- Voice.listening(guild_id, member.user_id),
+         do: {:error, Replies.result(error, name)}
   end
 
   def precheck(name, interaction) do

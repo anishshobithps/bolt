@@ -5,6 +5,10 @@ defmodule Bolt.Discord.Replies do
   alias Bolt.V1.{ResolveResponse, SeekResponse, Track}
 
   def play_error({:error, :not_in_voice}), do: Embeds.error("Join a voice channel first.")
+
+  def play_error({:error, {:busy, channel_id}}),
+    do: Embeds.error("I'm with other people in <##{channel_id}>. Join them to add songs.")
+
   def play_error({:error, :full}), do: Embeds.error("The queue is full.")
 
   def play_error({:ok, %ResolveResponse{tracks: []}}),
@@ -16,6 +20,9 @@ defmodule Bolt.Discord.Replies do
   def play_error(_error), do: Embeds.error("Something went wrong. Try again.")
 
   def result({:error, :no_player}, _name), do: Embeds.error("Nothing is playing.")
+
+  def result({:error, :not_listening}, _name),
+    do: Embeds.error("Join the bot's voice channel to control the music.")
 
   def result({:error, :out_of_range}, _name),
     do: Embeds.error("That position isn't in the queue.")
