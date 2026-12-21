@@ -25,6 +25,7 @@ pub struct TrackMeta {
     started: AtomicBool,
     ended: AtomicBool,
     replaced: AtomicBool,
+    playing: AtomicBool,
     last_position_ms: AtomicU64,
     stalled_ticks: AtomicU32,
 }
@@ -36,6 +37,7 @@ impl TrackMeta {
             started: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             replaced: AtomicBool::new(false),
+            playing: AtomicBool::new(false),
             last_position_ms: AtomicU64::new(0),
             stalled_ticks: AtomicU32::new(0),
         })
@@ -47,6 +49,19 @@ impl TrackMeta {
 
     pub fn finish(&self) -> bool {
         !self.ended.swap(true, Ordering::AcqRel)
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.playing.load(Ordering::Acquire)
+    }
+
+    fn record(&self, kind: TrackKind, mode: &PlayMode) {
+        let playing = match kind {
+            TrackKind::Loading => return,
+            TrackKind::End | TrackKind::Error => false,
+            _ => *mode == PlayMode::Play,
+        };
+        self.playing.store(playing, Ordering::Release);
     }
 
     fn end_reason(&self, mode: &PlayMode) -> TrackEndReason {
@@ -168,6 +183,7 @@ impl EventHandler for TrackHandler {
 
 impl TrackHandler {
     fn on_track(&self, state: &TrackState, handle: &TrackHandle, meta: &TrackMeta) {
+        meta.record(self.kind, &state.playing);
         let event = match self.kind {
             TrackKind::Loading => Some(loading(meta)),
             TrackKind::Playable => playable(state, meta),
@@ -369,6 +385,30 @@ mod tests {
         assert_eq!(meta.observe(1_000), Some(10_000));
         assert_eq!(meta.observe(1_000), None);
         assert_eq!(meta.observe(2_000), None);
+    }
+
+    #[test]
+    fn a_track_counts_as_playing_from_its_start_until_it_pauses_or_ends() {
+        let meta = TrackMeta::new("a".into());
+        meta.record(TrackKind::Loading, &PlayMode::Play);
+        assert!(!meta.is_playing());
+        meta.record(TrackKind::Playable, &PlayMode::Play);
+        assert!(meta.is_playing());
+        meta.record(TrackKind::Pause, &PlayMode::Pause);
+        assert!(!meta.is_playing());
+        meta.record(TrackKind::Tick, &PlayMode::Pause);
+        assert!(!meta.is_playing());
+        meta.record(TrackKind::Play, &PlayMode::Play);
+        assert!(meta.is_playing());
+        meta.record(TrackKind::End, &PlayMode::End);
+        assert!(!meta.is_playing());
+    }
+
+    #[test]
+    fn a_paused_track_that_becomes_ready_is_not_playing() {
+        let meta = TrackMeta::new("a".into());
+        meta.record(TrackKind::Playable, &PlayMode::Pause);
+        assert!(!meta.is_playing());
     }
 
     fn state_in(mode: PlayMode) -> TrackState {

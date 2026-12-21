@@ -20,6 +20,8 @@ pub enum EngineError {
     Decode(String),
     #[error("voice connection failed: {0}")]
     Connection(#[from] songbird::error::ConnectionError),
+    #[error("the player did not answer in time")]
+    Unresponsive,
     #[error("track control failed: {0}")]
     Control(#[from] songbird::error::ControlError),
 }
@@ -31,13 +33,13 @@ impl From<EngineError> for Status {
             EngineError::InvalidId(_)
             | EngineError::Missing(_)
             | EngineError::InvalidHeader(_)
-            | EngineError::InvalidSourceAddress(_) => Status::invalid_argument(message),
+            | EngineError::InvalidSourceAddress(_)
+            | EngineError::Decode(_) => Status::invalid_argument(message),
             EngineError::NoPlayer(_) | EngineError::NothingPlaying(_) => {
                 Status::failed_precondition(message)
             }
-            EngineError::Connection(_) => Status::unavailable(message),
+            EngineError::Connection(_) | EngineError::Unresponsive => Status::unavailable(message),
             EngineError::Control(_) | EngineError::HttpClient(_) => Status::internal(message),
-            EngineError::Decode(_) => Status::unavailable(message),
         }
     }
 }

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use songbird::ConnectionInfo;
 use songbird::input::{HttpRequest, Input};
-use songbird::tracks::TrackHandle;
+use songbird::tracks::{TrackHandle, TrackResult};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream as EventStream, StreamExt};
 use tonic::{Request, Response, Status};
@@ -25,6 +25,7 @@ use crate::registry::Registry;
 
 const STATS_INTERVAL: Duration = Duration::from_secs(30);
 const DRAIN_POLL: Duration = Duration::from_millis(500);
+const REPLY_TIMEOUT: Duration = Duration::from_secs(4);
 const MIN_BITRATE: u32 = 8_000;
 const MAX_BITRATE: u32 = 512_000;
 const DEFAULT_VOLUME: f32 = 1.0;
@@ -56,9 +57,9 @@ impl Engine {
 
     pub async fn drain(&self, window: Duration) {
         self.draining.store(true, Ordering::Release);
-        self.publish_stats().await;
-        let deadline = Instant::now() + window;
-        while Instant::now() < deadline && self.registry.len() > 0 {
+        self.publish_stats();
+        let deadline = tokio::time::Instant::now() + window;
+        while tokio::time::Instant::now() < deadline && self.registry.len() > 0 {
             tokio::time::sleep(DRAIN_POLL).await;
         }
         tracing::info!(remaining = self.registry.len(), "drain finished");
@@ -68,8 +69,8 @@ impl Engine {
         self.draining.load(Ordering::Acquire)
     }
 
-    async fn publish_stats(&self) {
-        self.bus.publish(0, Out::EngineStats(self.stats().await));
+    fn publish_stats(&self) {
+        self.bus.publish(0, Out::EngineStats(self.stats()));
     }
 
     pub fn spawn_stats_ticker(&self) {
@@ -78,13 +79,13 @@ impl Engine {
             let mut interval = tokio::time::interval(STATS_INTERVAL);
             loop {
                 interval.tick().await;
-                engine.publish_stats().await;
+                engine.publish_stats();
             }
         });
     }
 
-    async fn stats(&self) -> EngineStats {
-        let (players, playing_players) = self.registry.counts().await;
+    fn stats(&self) -> EngineStats {
+        let (players, playing_players) = self.registry.counts();
         EngineStats {
             players,
             playing_players,
@@ -104,6 +105,13 @@ impl Engine {
         let client = self.http.for_source(&stream.source_address)?;
         Ok(HttpRequest::new_with_headers(client, stream.url, headers).into())
     }
+}
+
+async fn answered<T>(reply: impl Future<Output = TrackResult<T>>) -> Result<T, EngineError> {
+    tokio::time::timeout(REPLY_TIMEOUT, reply)
+        .await
+        .map_err(|_| EngineError::Unresponsive)?
+        .map_err(EngineError::from)
 }
 
 fn header_map(
@@ -214,6 +222,7 @@ impl EngineService for Engine {
 
     async fn pause(&self, request: Request<PauseRequest>) -> Reply<PauseResponse> {
         let guild_id = request.into_inner().guild_id;
+        self.registry.with(guild_id, |player| player.end_fade())?;
         self.current(guild_id)?.pause().map_err(EngineError::from)?;
         Ok(Response::new(PauseResponse {}))
     }
@@ -234,7 +243,7 @@ impl EngineService for Engine {
         let request = request.into_inner();
         let handle = self.current(request.guild_id)?;
         let target = Duration::from_millis(request.position_ms);
-        let reached = handle.seek_async(target).await.map_err(EngineError::from)?;
+        let reached = answered(handle.seek_async(target)).await?;
         let position_ms = millis(reached);
         let track_id = handle.data::<TrackMeta>().id.clone();
         self.bus.publish(
@@ -250,13 +259,8 @@ impl EngineService for Engine {
     async fn set_volume(&self, request: Request<SetVolumeRequest>) -> Reply<SetVolumeResponse> {
         let request = request.into_inner();
         let volume = clamp_volume(request.volume);
-        let handle = self.registry.with(request.guild_id, |player| {
-            player.set_volume(volume);
-            player.current()
-        })?;
-        if let Some(handle) = handle {
-            let _ = handle.set_volume(volume);
-        }
+        self.registry
+            .with(request.guild_id, |player| player.set_volume(volume))?;
         self.bus.publish(
             request.guild_id,
             Out::VolumeChanged(VolumeChanged { volume }),
@@ -288,7 +292,7 @@ impl EngineService for Engine {
         })?;
         let state = match handle {
             Some(handle) => {
-                let info = handle.get_info().await.ok();
+                let info = answered(handle.get_info()).await.ok();
                 let id = handle.data::<TrackMeta>().id.clone();
                 info.map(|info| player_state(&id, &info, connected))
             }
@@ -305,7 +309,7 @@ impl EngineService for Engine {
 
     async fn get_stats(&self, _: Request<GetStatsRequest>) -> Reply<GetStatsResponse> {
         Ok(Response::new(GetStatsResponse {
-            stats: Some(self.stats().await),
+            stats: Some(self.stats()),
         }))
     }
 
@@ -328,6 +332,40 @@ mod tests {
         assert_eq!(clamp_volume(9.0), MAX_VOLUME);
         assert_eq!(clamp_volume(-1.0), 0.0);
         assert_eq!(clamp_volume(f32::NAN), DEFAULT_VOLUME);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_player_that_never_answers_is_reported_instead_of_waited_for() {
+        let silent = std::future::pending::<TrackResult<()>>();
+        assert!(matches!(
+            answered(silent).await,
+            Err(EngineError::Unresponsive)
+        ));
+        assert!(answered(async { Ok(()) }).await.is_ok());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_disconnected_player_never_blocks_stats_or_draining() {
+        let engine = Engine::new();
+        let input: Input = HttpRequest::new(reqwest::Client::new(), String::new()).into();
+        let options = PlayOptions {
+            volume: DEFAULT_VOLUME,
+            paused: false,
+            crossfade: Duration::ZERO,
+            dsp: false,
+        };
+        engine
+            .registry
+            .with_or_create(1, |player| {
+                player.play(input, TrackMeta::new("a".into()), &options)
+            })
+            .unwrap();
+        let stats = engine.stats();
+        assert_eq!((stats.players, stats.playing_players), (1, 0));
+        let window = Duration::from_secs(2);
+        let drained = tokio::time::timeout(window * 3, engine.drain(window)).await;
+        assert!(drained.is_ok());
+        assert!(engine.stats().draining);
     }
 
     #[test]

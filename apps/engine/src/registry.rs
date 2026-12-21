@@ -1,5 +1,4 @@
 use dashmap::DashMap;
-use songbird::tracks::{PlayMode, ReadyState, TrackHandle};
 
 use crate::bus::EventBus;
 use crate::error::EngineError;
@@ -46,26 +45,8 @@ impl Registry {
         self.players.remove(&guild_id).map(|(_, player)| player)
     }
 
-    pub async fn counts(&self) -> (u32, u32) {
-        let total = self.players.len() as u32;
-        let handles: Vec<TrackHandle> = self
-            .players
-            .iter()
-            .filter_map(|entry| entry.current())
-            .collect();
-        let mut playing = 0;
-        for handle in handles {
-            if is_playing(&handle).await {
-                playing += 1;
-            }
-        }
-        (total, playing)
+    pub fn counts(&self) -> (u32, u32) {
+        let playing = self.players.iter().filter(|player| player.is_playing());
+        (self.players.len() as u32, playing.count() as u32)
     }
-}
-
-async fn is_playing(handle: &TrackHandle) -> bool {
-    handle
-        .get_info()
-        .await
-        .is_ok_and(|state| state.playing == PlayMode::Play && state.ready == ReadyState::Playable)
 }

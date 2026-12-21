@@ -1,6 +1,6 @@
 use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use songbird::driver::{Bitrate, Connect, Driver};
@@ -15,12 +15,44 @@ use crate::handlers::{self, Context, TrackMeta, VoiceHandler};
 
 const DEFAULT_BITRATE: i32 = 128_000;
 const FADE_STEP: Duration = Duration::from_millis(40);
+const READY_TIMEOUT: Duration = Duration::from_secs(10);
+
+struct Level {
+    volume: AtomicU32,
+    fading: AtomicBool,
+}
+
+impl Level {
+    fn new(volume: f32, fading: bool) -> Arc<Self> {
+        Arc::new(Self {
+            volume: AtomicU32::new(volume.to_bits()),
+            fading: AtomicBool::new(fading),
+        })
+    }
+
+    fn volume(&self) -> f32 {
+        f32::from_bits(self.volume.load(Ordering::SeqCst))
+    }
+
+    fn set_volume(&self, volume: f32) {
+        self.volume.store(volume.to_bits(), Ordering::SeqCst);
+    }
+
+    fn is_fading(&self) -> bool {
+        self.fading.load(Ordering::SeqCst)
+    }
+
+    fn end_fade(&self) {
+        self.fading.store(false, Ordering::SeqCst);
+    }
+}
 
 pub struct Player {
     driver: Driver,
     current: Option<TrackHandle>,
     current_dsp: bool,
-    volume: f32,
+    fading_out: Option<TrackHandle>,
+    level: Arc<Level>,
     filters: SharedFilters,
     ctx: Context,
 }
@@ -46,7 +78,8 @@ impl Player {
             driver,
             current: None,
             current_dsp: false,
-            volume: 1.0,
+            fading_out: None,
+            level: Level::new(1.0, false),
             filters: SharedFilters::default(),
             ctx,
         }
@@ -67,7 +100,9 @@ impl Player {
             .clone()
             .filter(|_| !options.crossfade.is_zero() && !options.paused);
         self.mark_current_replaced();
-        self.volume = options.volume;
+        self.end_fade();
+        self.level = Level::new(options.volume, fading_out.is_some());
+        self.fading_out = fading_out.clone();
         let track_id = meta.id.clone();
         let start_volume = if fading_out.is_some() {
             0.0
@@ -79,7 +114,7 @@ impl Player {
         let handle = match fading_out {
             Some(old) => {
                 let handle = self.driver.play(track);
-                crossfade(old, handle.clone(), options.volume, options.crossfade);
+                crossfade(old, handle.clone(), self.level.clone(), options.crossfade);
                 handle
             }
             None => self.driver.play_only(track),
@@ -119,12 +154,29 @@ impl Player {
         self.ctx.connected.load(Ordering::Acquire)
     }
 
+    pub fn is_playing(&self) -> bool {
+        self.is_connected() && self.current_meta().is_some_and(|meta| meta.is_playing())
+    }
+
     pub fn set_volume(&mut self, volume: f32) {
-        self.volume = volume;
+        self.level.set_volume(volume);
+        if self.level.is_fading() {
+            return;
+        }
+        if let Some(handle) = &self.current {
+            let _ = handle.set_volume(volume);
+        }
     }
 
     pub fn volume(&self) -> f32 {
-        self.volume
+        self.level.volume()
+    }
+
+    pub fn end_fade(&mut self) {
+        self.level.end_fade();
+        if let Some(old) = self.fading_out.take() {
+            let _ = old.stop();
+        }
     }
 
     pub fn set_bitrate(&mut self, bits: i32) {
@@ -132,7 +184,9 @@ impl Player {
     }
 
     pub fn stop(&mut self) {
+        self.end_fade();
         self.driver.stop();
+        self.current = None;
     }
 
     fn mark_current_replaced(&self) {
@@ -142,17 +196,23 @@ impl Player {
     }
 }
 
-fn crossfade(old: TrackHandle, new: TrackHandle, volume: f32, length: Duration) {
+fn crossfade(old: TrackHandle, new: TrackHandle, level: Arc<Level>, length: Duration) {
     tokio::spawn(async move {
-        let _ = new.make_playable().result_async().await;
+        let _ = tokio::time::timeout(READY_TIMEOUT, new.make_playable_async()).await;
         let steps = (length.as_millis() / FADE_STEP.as_millis()).max(1) as u32;
         let mut ticker = tokio::time::interval(FADE_STEP);
         for step in 1..=steps {
             ticker.tick().await;
+            if !level.is_fading() {
+                break;
+            }
+            let volume = level.volume();
             let (fade_in, fade_out) = equal_power(step as f32 / steps as f32);
             let _ = new.set_volume(volume * fade_in);
             let _ = old.set_volume(volume * fade_out);
         }
+        level.end_fade();
+        let _ = new.set_volume(level.volume());
         let _ = old.stop();
     });
 }
@@ -174,7 +234,55 @@ fn register_voice_events(driver: &mut Driver, ctx: &Context) {
 
 #[cfg(test)]
 mod tests {
+    use songbird::input::HttpRequest;
+
     use super::*;
+
+    fn player_mid_crossfade() -> Player {
+        let mut player = Player::new(1, EventBus::new());
+        for (id, crossfade) in [("a", 0), ("b", 6)] {
+            let options = PlayOptions {
+                volume: 1.0,
+                paused: false,
+                crossfade: Duration::from_secs(crossfade),
+                dsp: false,
+            };
+            let input = HttpRequest::new(reqwest::Client::new(), String::new()).into();
+            player
+                .play(input, TrackMeta::new(id.into()), &options)
+                .unwrap();
+        }
+        player
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_volume_set_during_a_crossfade_survives_it() {
+        let mut player = player_mid_crossfade();
+        assert!(player.level.is_fading());
+        player.set_volume(0.3);
+        assert!(player.level.is_fading());
+        tokio::time::sleep(READY_TIMEOUT + Duration::from_secs(7)).await;
+        assert!(!player.level.is_fading());
+        assert_eq!(player.volume(), 0.3);
+    }
+
+    #[tokio::test]
+    async fn ending_a_fade_early_lets_go_of_the_old_track() {
+        let mut player = player_mid_crossfade();
+        assert!(player.fading_out.is_some());
+        player.end_fade();
+        assert!(!player.level.is_fading());
+        assert!(player.fading_out.is_none());
+        assert_eq!(player.current_meta().unwrap().id, "b");
+    }
+
+    #[tokio::test]
+    async fn a_stopped_player_has_no_current_track() {
+        let mut player = player_mid_crossfade();
+        player.stop();
+        assert!(player.current().is_none());
+        assert!(!player.is_playing());
+    }
 
     #[test]
     fn equal_power_keeps_the_combined_power_constant() {
