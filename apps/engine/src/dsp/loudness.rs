@@ -1,6 +1,6 @@
 use ebur128::{EbuR128, Mode};
 
-use super::compressor::db_to_gain;
+use super::math::db_to_gain;
 
 const TARGET_LUFS: f64 = -14.0;
 const MAX_BOOST_DB: f32 = 8.0;
@@ -10,6 +10,8 @@ const RAMP_DB_PER_SECOND: f32 = 3.0;
 pub struct Normalizer {
     meter: Option<EbuR128>,
     rate: u32,
+    unread: usize,
+    target_db: f32,
     gain_db: f32,
 }
 
@@ -18,6 +20,8 @@ impl Normalizer {
         Self {
             meter: EbuR128::new(channels as u32, rate, Mode::I | Mode::HISTOGRAM).ok(),
             rate,
+            unread: 0,
+            target_db: 0.0,
             gain_db: 0.0,
         }
     }
@@ -27,10 +31,10 @@ impl Normalizer {
         if frames == 0 {
             return;
         }
-        let target = self.measure(planes);
+        self.measure(planes, frames);
         let step = RAMP_DB_PER_SECOND * frames as f32 / self.rate as f32;
         let start = self.gain_db;
-        self.gain_db = approach(start, target, step);
+        self.gain_db = approach(start, self.target_db, step);
         ramp(planes, db_to_gain(start), db_to_gain(self.gain_db));
     }
 
@@ -38,22 +42,38 @@ impl Normalizer {
         if let Some(meter) = self.meter.as_mut() {
             meter.reset();
         }
+        self.unread = 0;
+        self.target_db = 0.0;
         self.gain_db = 0.0;
     }
 
-    fn measure(&mut self, planes: &[&mut [f32]]) -> f32 {
+    fn measure(&mut self, planes: &[&mut [f32]], frames: usize) {
         let Some(meter) = self.meter.as_mut() else {
-            return 0.0;
+            return;
         };
-        let views: Vec<&[f32]> = planes.iter().map(|plane| &**plane).collect();
-        if meter.add_frames_planar_f32(&views).is_err() {
-            return self.gain_db;
+        if feed(meter, planes).is_err() {
+            return;
         }
-        match meter.loudness_global() {
-            Ok(loudness) if loudness.is_finite() => target_gain(loudness),
-            _ => self.gain_db,
+        self.unread += frames;
+        let block = (self.rate as usize + 5) / 10;
+        if self.unread < block {
+            return;
+        }
+        self.unread %= block;
+        if let Ok(loudness) = meter.loudness_global()
+            && loudness.is_finite()
+        {
+            self.target_db = target_gain(loudness);
         }
     }
+}
+
+fn feed(meter: &mut EbuR128, planes: &[&mut [f32]]) -> Result<(), ebur128::Error> {
+    if let [left, right] = planes {
+        return meter.add_frames_planar_f32(&[left, right]);
+    }
+    let views: Vec<&[f32]> = planes.iter().map(|plane| &**plane).collect();
+    meter.add_frames_planar_f32(&views)
 }
 
 fn target_gain(loudness: f64) -> f32 {
@@ -66,9 +86,9 @@ fn approach(current: f32, target: f32, step: f32) -> f32 {
 
 fn ramp(planes: &mut [&mut [f32]], from: f32, to: f32) {
     for plane in planes.iter_mut() {
-        let frames = plane.len() as f32;
+        let step = (to - from) / plane.len() as f32;
         for (index, sample) in plane.iter_mut().enumerate() {
-            *sample *= from + (to - from) * (index as f32 + 1.0) / frames;
+            *sample *= from + step * (index as i32 + 1) as f32;
         }
     }
 }

@@ -108,7 +108,7 @@ the bot's channel.
   When nothing touches the samples, songbird forwards the original packets with no decode
   and no re-encode. Volume other than 100%, a crossfade or a filter switches to decode,
   mix and re-encode.
-- **Filters.** A chain in `f32`: a biquad EQ preset, a loudness normalizer aiming at
+- **Filters.** A SIMD-friendly chain on `f32` samples: a biquad EQ preset computed in `f64`, a loudness normalizer aiming at
   -14 LUFS, and a soft-knee compressor. Turning filters on restarts the current track at
   its position so it leaves pass-through.
 - **Blending.** Crossfade overlaps the end of a track with the next by up to 12 s.

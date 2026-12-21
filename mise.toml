@@ -92,6 +92,11 @@ depends = ["dev:engine", "dev:resolver", "dev:gateway"]
 description = "Bring the tunnel broker IPv6 block up, down or check it (Linux, needs root): up | down | check"
 run = "sudo -E scripts/ipv6-tunnel.sh"
 
+[tasks."bench:engine"]
+description = "Time the engine's audio filters per 20 ms packet"
+dir = "apps/engine"
+run = "cargo test --release filter_chain_cost -- --ignored --nocapture"
+
 [tasks."check:proto"]
 description = "Lint the protos"
 run = "buf lint"

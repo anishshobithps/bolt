@@ -47,6 +47,7 @@ mise run dev
 | `mise run build` | build all three services and the CLI |
 | `mise run check` | format checks, linters and tests for everything, side by side |
 | `mise run check:<service>` | the same for one of `engine`, `resolver`, `cli`, `gateway` or `proto` |
+| `mise run bench:engine` | time the audio filters per 20 ms packet |
 | `mise run dev` | run engine, resolver and gateway together |
 | `mise run cli [status\|search\|routes\|free]` | open the dashboard, or run one CLI command |
 | `mise run ipv6:tunnel up\|down\|check` | manage the IPv6 tunnel for IP rotation (Linux, root) |

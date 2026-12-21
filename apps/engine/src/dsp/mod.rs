@@ -1,7 +1,10 @@
+#[cfg(test)]
+mod bench;
 mod biquad;
 mod compressor;
 mod decoder;
 mod loudness;
+mod math;
 
 use std::f32::consts::FRAC_1_SQRT_2;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,10 +13,11 @@ use std::sync::{Arc, RwLock};
 use songbird::input::codecs::{get_codec_registry, get_probe};
 use songbird::input::{Input, LiveInput};
 
-use self::biquad::{Band, Biquad, Shape};
-use self::compressor::{Compressor, db_to_gain};
+use self::biquad::{Band, Equalizer, Shape};
+use self::compressor::Compressor;
 use self::decoder::DspDecoder;
 use self::loudness::Normalizer;
+use self::math::db_to_gain;
 use crate::error::EngineError;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,8 +114,7 @@ impl SharedFilters {
 }
 
 pub struct Chain {
-    eq: Vec<Biquad>,
-    preamp: f32,
+    eq: Option<Equalizer>,
     compressor: Option<Compressor>,
     normalizer: Option<Normalizer>,
 }
@@ -121,11 +124,8 @@ impl Chain {
         let bands = filters.eq.bands();
         let boost = bands.iter().map(|band| band.gain_db).fold(0.0, f32::max);
         Self {
-            eq: bands
-                .into_iter()
-                .map(|band| Biquad::new(band, rate, channels))
-                .collect(),
-            preamp: db_to_gain(-boost / 2.0),
+            eq: (!bands.is_empty())
+                .then(|| Equalizer::new(&bands, db_to_gain(-boost / 2.0), rate, channels)),
             compressor: filters.compressor.then(|| Compressor::new(rate)),
             normalizer: filters.normalize.then(|| Normalizer::new(rate, channels)),
         }
@@ -135,8 +135,8 @@ impl Chain {
         if let Some(normalizer) = self.normalizer.as_mut() {
             normalizer.process(planes);
         }
-        if !self.eq.is_empty() {
-            self.equalize(planes);
+        if let Some(eq) = self.eq.as_mut() {
+            eq.process(planes);
         }
         if let Some(compressor) = self.compressor.as_mut() {
             compressor.process(planes);
@@ -144,21 +144,14 @@ impl Chain {
     }
 
     pub fn reset(&mut self) {
-        self.eq.iter_mut().for_each(Biquad::reset);
+        if let Some(eq) = self.eq.as_mut() {
+            eq.reset();
+        }
         if let Some(compressor) = self.compressor.as_mut() {
             compressor.reset();
         }
         if let Some(normalizer) = self.normalizer.as_mut() {
             normalizer.reset();
-        }
-    }
-
-    fn equalize(&mut self, planes: &mut [&mut [f32]]) {
-        for (channel, plane) in planes.iter_mut().enumerate() {
-            plane.iter_mut().for_each(|sample| *sample *= self.preamp);
-            for filter in self.eq.iter_mut() {
-                filter.process(channel, plane);
-            }
         }
     }
 }
@@ -180,6 +173,13 @@ pub async fn prepare(input: Input, filters: SharedFilters) -> Result<Input, Engi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_preset_fits_the_equalizer() {
+        for eq in [Eq::Bass, Eq::HeavyBass, Eq::Vocal, Eq::Treble, Eq::Soft] {
+            assert!((1..=biquad::MAX_BANDS).contains(&eq.bands().len()));
+        }
+    }
 
     #[test]
     fn filters_are_active_only_when_something_is_on() {
