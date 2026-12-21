@@ -43,6 +43,17 @@ defmodule Bolt.QueueTest do
     assert {b.id, a.id} == {"b", "a"}
   end
 
+  test "a discarded track is gone in every loop mode" do
+    for mode <- [:off, :track, :queue] do
+      {_, queue} = queue_of(~w(a b)) |> Queue.set_loop(mode) |> Queue.advance()
+      {next, queue} = Queue.discard(queue)
+
+      assert next.id == "b"
+      assert {queue.size, queue.history} == {0, []}
+      assert {nil, %Queue{current: nil, size: 0}} = Queue.discard(queue)
+    end
+  end
+
   test "back returns the previous track and requeues the current one" do
     {_, queue} = Queue.advance(queue_of(~w(a b c)))
     {_, queue} = Queue.advance(queue)

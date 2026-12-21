@@ -67,6 +67,9 @@ defmodule Bolt.Queue do
 
   def skip(queue), do: queue |> retire_current() |> take_next()
 
+  @spec discard(t()) :: {track() | nil, t()}
+  def discard(queue), do: take_next(%{queue | current: nil})
+
   @spec back(t()) :: {track() | nil, t()}
   def back(%__MODULE__{history: []} = queue), do: {nil, queue}
 

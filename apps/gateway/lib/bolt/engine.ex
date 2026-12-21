@@ -51,7 +51,8 @@ defmodule Bolt.Engine do
       stream: stream,
       start_ms: Keyword.get(opts, :start_ms, 0),
       volume: Keyword.get(opts, :volume, 1.0),
-      crossfade_ms: Keyword.get(opts, :crossfade_ms, 0)
+      crossfade_ms: Keyword.get(opts, :crossfade_ms, 0),
+      paused: Keyword.get(opts, :paused, false)
     }
 
     owned(guild_id, &Stub.play/3, request)

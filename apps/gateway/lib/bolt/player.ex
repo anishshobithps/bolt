@@ -8,11 +8,10 @@ defmodule Bolt.Player do
 
   require Logger
 
-  alias Bolt.{Engine, Queue, Resolver, Store, Transition}
+  alias Bolt.{Engine, Fault, Queue, Resolver, Store, Transition}
   alias Bolt.Discord.{Embeds, Format, Notify, Voice}
   alias Bolt.V1.Filters
 
-  @finished [:TRACK_END_REASON_FINISHED, :TRACK_END_REASON_FAILED]
   @kicked_codes [4014, 4022]
   @page_size 10
   @position_save_ms 30_000
@@ -29,6 +28,8 @@ defmodule Bolt.Player do
     :now_playing,
     :transition_timer,
     connected: false,
+    paused: false,
+    stalled: false,
     queue: Queue.new(),
     status: :idle,
     settings: %{},
@@ -152,7 +153,7 @@ defmodule Bolt.Player do
   end
 
   def handle_call(:resume, _from, state) do
-    with_engine(Engine.resume(state.guild_id), state, &mark(&1, :playing))
+    with_engine(Engine.resume(state.guild_id), state, &mark(%{&1 | paused: false}, :playing))
   end
 
   def handle_call(:stop, _from, state) do
@@ -231,6 +232,7 @@ defmodule Bolt.Player do
     state = %{
       state
       | connected: false,
+        paused: state.paused or state.status == :paused,
         status: resume_status(state),
         position_ms: live_position(state)
     }
@@ -273,17 +275,24 @@ defmodule Bolt.Player do
 
   def handle_info(:reconnect, %{connected: false} = state), do: {:noreply, maybe_connect(state)}
 
+  def handle_info({:retry, track_id}, %{status: :pending, connected: true} = state) do
+    if current_id(state) == track_id,
+      do: {:noreply, resume_pending(state)},
+      else: {:noreply, state}
+  end
+
+  def handle_info({:stream, _, _, _, _}, %{status: :pending} = state), do: {:noreply, state}
+
   def handle_info({:stream, track_id, start_ms, crossfade_ms, {:ok, stream}}, state) do
-    if current_id(state) == track_id, do: play(state, stream, start_ms, crossfade_ms)
-    {:noreply, state}
+    if current_id(state) == track_id,
+      do: {:noreply, play(state, stream, start_ms, crossfade_ms)},
+      else: {:noreply, state}
   end
 
   def handle_info({:stream, track_id, _start_ms, _crossfade_ms, {:error, reason}}, state) do
     if current_id(state) == track_id do
       Logger.warning("stream resolve failed: #{inspect(reason)}")
-      title = Format.link(state.queue.current, 60)
-      Notify.send(state.text_channel_id, Embeds.error("Couldn't load #{title}, skipping it."))
-      {:noreply, state |> advance(&Queue.skip/1) |> changed()}
+      {:noreply, resolve_failed(state, reason)}
     else
       {:noreply, state}
     end
@@ -302,7 +311,7 @@ defmodule Bolt.Player do
     with ^track_id <- current_id(state),
          {next, queue} when next != nil <- Queue.advance(state.queue) do
       state = %{state | queue: queue, transition_timer: nil}
-      {:noreply, state |> load(next, 0, overlap_ms(state)) |> changed()}
+      {:noreply, state |> load(next, 0, crossfade_ms: overlap_ms(state)) |> changed()}
     else
       _ -> {:noreply, state}
     end
@@ -319,7 +328,7 @@ defmodule Bolt.Player do
     if next = Queue.peek(state.queue), do: Resolver.warm(next.uri)
 
     state =
-      %{cancel_idle(state) | status: :playing}
+      %{cancel_idle(state) | status: :playing, stalled: false}
       |> at_position(position_ms)
       |> post_now_playing()
 
@@ -335,11 +344,14 @@ defmodule Bolt.Player do
   defp on_engine({:track_seeked, %{position_ms: position_ms}}, state),
     do: {:noreply, at_position(state, position_ms)}
 
-  defp on_engine({:track_ended, %{track_id: id, reason: reason}}, state) when reason in @finished,
+  defp on_engine({:track_ended, %{track_id: id, reason: :TRACK_END_REASON_FINISHED}}, state),
     do: {:noreply, finished(state, id)}
 
+  defp on_engine({:track_ended, %{track_id: id, reason: :TRACK_END_REASON_FAILED}}, state),
+    do: {:noreply, failed(state, id)}
+
   defp on_engine({:track_stuck, %{track_id: id}}, state),
-    do: {:noreply, finished(state, id)}
+    do: {:noreply, failed(state, id)}
 
   defp on_engine({:track_failed, %{message: message}}, state) do
     Logger.warning("track failed: #{message}")
@@ -403,6 +415,44 @@ defmodule Bolt.Player do
       else: state
   end
 
+  defp failed(%{status: :loading} = state, track_id) do
+    if current_id(state) == track_id, do: discard_current(state), else: state
+  end
+
+  defp failed(state, track_id), do: finished(state, track_id)
+
+  defp discard_current(state) do
+    title = Format.link(state.queue.current, 60)
+    Notify.send(state.text_channel_id, Embeds.error("Couldn't load #{title}, skipping it."))
+    state |> advance(&Queue.discard/1) |> changed()
+  end
+
+  defp resolve_failed(state, reason) do
+    if Fault.track?(reason) do
+      discard_current(state)
+    else
+      Process.send_after(self(), {:retry, current_id(state)}, @reconnect_ms)
+      stall(state)
+    end
+  end
+
+  defp play_failed(state, reason) do
+    if Fault.track?(reason) do
+      discard_current(state)
+    else
+      Process.send_after(self(), :reconnect, @reconnect_ms)
+      stall(%{state | connected: false})
+    end
+  end
+
+  defp stall(%{stalled: true} = state), do: %{state | status: :pending}
+
+  defp stall(state) do
+    notice = Embeds.error("Playback is interrupted. The queue is safe and I'll keep retrying.")
+    Notify.send(state.text_channel_id, notice)
+    %{state | status: :pending, stalled: true}
+  end
+
   defp advance(state, step) do
     case step.(state.queue) do
       {nil, queue} -> idle(%{state | queue: queue})
@@ -424,12 +474,16 @@ defmodule Bolt.Player do
 
   defp restore_start(state), do: %{state | status: :pending}
 
-  defp load(state, track, start_ms, crossfade_ms \\ 0)
+  defp load(state, track, start_ms, opts \\ []) do
+    state = state |> cancel_idle() |> cancel_transition()
+    state = %{state | position_ms: start_ms, paused: Keyword.get(opts, :paused, false)}
 
-  defp load(%{connected: false} = state, _track, start_ms, _crossfade_ms),
-    do: %{cancel_transition(cancel_idle(state)) | status: :pending, position_ms: start_ms}
+    if state.connected,
+      do: resolve(state, track, start_ms, Keyword.get(opts, :crossfade_ms, 0)),
+      else: %{state | status: :pending}
+  end
 
-  defp load(state, track, start_ms, crossfade_ms) do
+  defp resolve(state, track, start_ms, crossfade_ms) do
     parent = self()
 
     Task.Supervisor.start_child(Bolt.TaskSupervisor, fn ->
@@ -437,21 +491,33 @@ defmodule Bolt.Player do
       send(parent, {:stream, track.id, start_ms, crossfade_ms, result})
     end)
 
-    %{cancel_transition(cancel_idle(state)) | status: :loading, position_ms: start_ms}
+    %{state | status: :loading}
   end
 
   defp play(state, stream, start_ms, crossfade_ms) do
-    opts = [start_ms: start_ms, volume: state.settings.volume, crossfade_ms: crossfade_ms]
+    opts = [
+      start_ms: start_ms,
+      volume: state.settings.volume,
+      crossfade_ms: crossfade_ms,
+      paused: state.paused
+    ]
 
     case Engine.play(state.guild_id, state.queue.current, stream, opts) do
-      {:ok, _} -> :ok
-      {:error, reason} -> Logger.warning("engine play failed: #{inspect(reason)}")
+      {:ok, _} ->
+        played(state)
+
+      {:error, reason} ->
+        Logger.warning("engine play failed: #{inspect(reason)}")
+        play_failed(state, reason)
     end
   end
 
+  defp played(%{paused: true} = state), do: refresh(%{state | status: :paused, paused: false})
+  defp played(state), do: state
+
   defp resume_pending(%{status: :pending, queue: %Queue{current: track}} = state)
        when track != nil,
-       do: load(state, track, state.position_ms)
+       do: load(state, track, state.position_ms, paused: state.paused)
 
   defp resume_pending(state), do: state
 
@@ -554,7 +620,7 @@ defmodule Bolt.Player do
 
   defp restart_current(%{status: status, queue: %Queue{current: track}} = state)
        when track != nil and status in [:playing, :paused],
-       do: load(state, track, live_position(state))
+       do: load(state, track, live_position(state), paused: status == :paused)
 
   defp restart_current(state), do: state
 
