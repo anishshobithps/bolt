@@ -92,12 +92,30 @@ depends = ["dev:engine", "dev:resolver", "dev:gateway"]
 description = "Bring the tunnel broker IPv6 block up, down or check it (Linux, needs root): up | down | check"
 run = "sudo -E scripts/ipv6-tunnel.sh"
 
+[tasks."check:proto"]
+description = "Lint the protos"
+run = "buf lint"
+
+[tasks."check:engine"]
+description = "Format check, lints and tests for the engine"
+dir = "apps/engine"
+run = "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test"
+
+[tasks."check:resolver"]
+description = "Format check, vet and tests for the resolver"
+dir = "apps/resolver"
+run = "gofmt -l . | (! grep .) && go vet ./... && go test ./..."
+
+[tasks."check:cli"]
+description = "Format check, vet and tests for the CLI"
+dir = "apps/cli"
+run = "gofmt -l . | (! grep .) && go vet ./... && go test ./..."
+
+[tasks."check:gateway"]
+description = "Format check and tests for the gateway"
+dir = "apps/gateway"
+run = "mix format --check-formatted && mix test"
+
 [tasks.check]
-description = "Format checks, lints and tests for all services"
-run = [
-  "buf lint",
-  "cd apps/engine && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
-  "cd apps/resolver && gofmt -l . | (! grep .) && go vet ./... && go test ./...",
-  "cd apps/cli && gofmt -l . | (! grep .) && go vet ./... && go test ./...",
-  "cd apps/gateway && mix format --check-formatted && mix test",
-]
+description = "Format checks, lints and tests for all services, side by side"
+depends = ["check:proto", "check:engine", "check:resolver", "check:cli", "check:gateway"]

@@ -1,21 +1,15 @@
-# Bolt
+# Bolt gateway
 
-**TODO: Add description**
+The Elixir service that talks to Discord: slash commands, one supervised player process
+per guild, queues and settings. It drives the engine and the resolver over gRPC.
 
-## Installation
-
-If [available in Hex](https://hex.pm/docs/publish), the package can be installed
-by adding `bolt` to your list of dependencies in `mix.exs`:
-
-```elixir
-def deps do
-  [
-    {:bolt, "~> 0.1.0"}
-  ]
-end
+```bash
+mise run dev:gateway
 ```
 
-Documentation can be generated with [ExDoc](https://github.com/elixir-lang/ex_doc)
-and published on [HexDocs](https://hexdocs.pm). Once published, the docs can
-be found at <https://hexdocs.pm/bolt>.
+```bash
+mise run check:gateway
+```
 
+The design is in [docs/architecture.md](../../docs/architecture.md#gateway) and the settings
+are in [docs/setup.md](../../docs/setup.md).

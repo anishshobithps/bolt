@@ -70,6 +70,9 @@ The last call warms the cache, so the next track starts without a cold lookup.
 - **Engine nodes.** Engines come from `BOLT_ENGINE_NODES` or `BOLT_ENGINE_DNS`, re-resolved
   every 5 s. A new guild goes to the node with the fewest guilds, then the fewest playing.
   When a node drains or fails, its guilds move and resume from their last position.
+- **Failures.** A track that can't be loaded is dropped, even in a loop, so it can't be
+  retried forever. When the resolver or the engine can't be reached, the queue is kept and
+  the player retries every 3 s. A paused player stays paused when its guild moves.
 - **Persistence.** With `BOLT_DATABASE_URL`, settings and queues are saved to Postgres and
   queues come back after a restart. `Store.Migrator` retries migrations with backoff, so
   the gateway boots while Postgres is down. Writes are coalesced per guild, touch only the
@@ -92,6 +95,11 @@ Commands register on every READY, globally or in `BOLT_DEV_GUILD_ID`. `/owner re
 registers them again on demand. `/help` and `/owner` reply privately, and `/owner` is
 hidden from members without Administrator.
 
+While the bot is in a voice channel, only members in that channel can control it, with
+commands or with the player's buttons. Anyone can look with `/nowplaying`, `/queue show`
+and `/sound show`. `/play` from another channel moves the bot only when nobody else is in
+the bot's channel.
+
 ## Engine
 
 - **Voice.** songbird 0.6.1 with the `driver` feature handles the voice WebSocket, UDP,
@@ -105,7 +113,10 @@ hidden from members without Administrator.
   its position so it leaves pass-through.
 - **Blending.** Crossfade overlaps the end of a track with the next by up to 12 s.
   Gapless starts the next track 250 ms early. Live, looped and short tracks never blend.
+  A volume change applies during the blend, and a pause ends it.
 - **Bitrate.** The encoder follows the voice channel's bitrate, 64 to 384 kbps.
+- **Stats.** Playing players are counted from track events. songbird only answers questions
+  about a track while voice is connected, so a query waits at most 4 s for it.
 - **Draining.** On `SIGTERM` the engine reports itself draining for
   `BOLT_ENGINE_DRAIN_SECONDS`, the gateway moves its guilds, and then it stops.
 
@@ -185,6 +196,6 @@ flowchart LR
 
 ## Open items
 
-- `EngineStats.playing_players` stays at 0 while tracks play.
+- `EngineStats.playing_players` now counts from track events. Confirm it on a live voice call.
 - Live streams arrive as HLS and need songbird's `HlsRequest` in the engine.
 - Spotify, Apple Music and Deezer, matched to playable streams by ISRC or title.

@@ -109,8 +109,10 @@ resolve to, so a Kubernetes headless Service shows each engine pod.
 mise run check
 ```
 
-This runs `buf lint`, then `cargo fmt`, clippy and the engine tests, then gofmt,
-`go vet` and the resolver tests, then `mix format` and the gateway tests.
+This runs side by side: `buf lint`; `cargo fmt`, clippy and the engine tests; gofmt,
+`go vet` and the tests for the resolver and the CLI; `mix format` and the gateway tests.
+`mise run check:engine` runs one service, and so do `check:resolver`, `check:cli`,
+`check:gateway` and `check:proto`.
 
 ## IP rotation with a tunnel broker
 

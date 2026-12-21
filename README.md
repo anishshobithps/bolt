@@ -45,7 +45,8 @@ mise run dev
 | --- | --- |
 | `mise run proto` | lint the protos and generate Go and Elixir code |
 | `mise run build` | build all three services and the CLI |
-| `mise run check` | format checks, linters and tests for everything |
+| `mise run check` | format checks, linters and tests for everything, side by side |
+| `mise run check:<service>` | the same for one of `engine`, `resolver`, `cli`, `gateway` or `proto` |
 | `mise run dev` | run engine, resolver and gateway together |
 | `mise run cli [status\|search\|routes\|free]` | open the dashboard, or run one CLI command |
 | `mise run ipv6:tunnel up\|down\|check` | manage the IPv6 tunnel for IP rotation (Linux, root) |
@@ -59,6 +60,10 @@ mise run dev
 | `/sound` | `show`, `volume percent`, `filters [eq] [normalize] [compressor]`, `crossfade seconds`, `gapless enabled` |
 | `/help` | every command |
 | `/owner` | `status`, `routes`, `free [address]`, `refresh`, for the bot's owners only |
+
+While the bot is in a voice channel, only people in that channel can control it. Anyone
+can use `/nowplaying`, `/queue show`, `/sound show` and `/help`. `/play` from another
+channel moves the bot only when nobody else is in its channel.
 
 The bot needs the `bot` and `applications.commands` scopes, plus Connect and
 Speak permissions in voice channels.
