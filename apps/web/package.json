@@ -15,7 +15,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "brand": "node scripts/brand.ts"
+    "brand": "node scripts/brand.ts",
+    "readme": "node scripts/readme.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

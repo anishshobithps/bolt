@@ -1,4 +1,4 @@
-import { headPath } from "./mark"
+import { headPath } from "./mark.ts"
 
 const TRACKS = [9, 13, 7, 11, 8]
 const INNER = 0.3

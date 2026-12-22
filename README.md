@@ -9,36 +9,36 @@
 </p>
 
 <p align="center">
-  <a href="https://bolt.n10nce.dev"><b>Website</b></a> &nbsp;
-  <a href="https://bolt.n10nce.dev/docs/getting-started"><b>Get started</b></a> &nbsp;
-  <a href="https://bolt.n10nce.dev/docs/docker"><b>Docker</b></a> &nbsp;
-  <a href="https://bolt.n10nce.dev/docs/commands"><b>Commands</b></a> &nbsp;
-  <a href="https://bolt.n10nce.dev/docs/architecture"><b>How it works</b></a>
+  <a href="https://bolt.n10nce.dev/docs/getting-started"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-start-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/key-start-light.webp"><img src="assets/readme/key-start-dark.webp" alt="Get started" height="44"></picture></a>
+  <a href="https://bolt.n10nce.dev/docs/docker"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-docker-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/key-docker-light.webp"><img src="assets/readme/key-docker-dark.webp" alt="Docker" height="44"></picture></a>
+  <a href="https://bolt.n10nce.dev/docs/commands"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-commands-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/key-commands-light.webp"><img src="assets/readme/key-commands-dark.webp" alt="Commands" height="44"></picture></a>
+  <a href="https://bolt.n10nce.dev/docs/architecture"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-how-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/key-how-light.webp"><img src="assets/readme/key-how-dark.webp" alt="How it works" height="44"></picture></a>
+  <a href="https://bolt.n10nce.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/key-website-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/key-website-light.webp"><img src="assets/readme/key-website-dark.webp" alt="Website" height="44"></picture></a>
 </p>
 
-Clone the repo, copy the settings file and put your Discord bot token in it:
+## Start it
 
 ```bash
+git clone https://github.com/anishshobithps/bolt && cd bolt
 cp .env.example .env
-```
-
-Then start everything:
-
-```bash
 docker compose up --build -d
 ```
 
-To work on Bolt itself, [set it up without Docker](https://bolt.n10nce.dev/docs/getting-started).
+Paste your Discord bot token into `.env` before the last line. The
+[Docker guide](https://bolt.n10nce.dev/docs/docker) covers the rest, and you can also
+[run it without Docker](https://bolt.n10nce.dev/docs/getting-started) to work on Bolt itself.
 
-| App | Built with | Job |
-| --- | --- | --- |
-| [Gateway](apps/gateway) | Elixir | Listens to Discord and keeps a queue for every server |
-| [Engine](apps/engine) | Rust | Plays the music in your voice channel |
-| [Resolver](apps/resolver) | Go | Finds the song and a stream that plays |
-| [CLI](apps/cli) | Go | Watches over the running services |
-| [Website](apps/web) | Next.js | The landing page and the docs |
+## What's inside
 
 <p align="center">
-  Copyright 2026 <a href="https://github.com/anishshobithps">Anish Shobith P S (n10nce)</a><br>
-  Licensed under the <a href="LICENSE">Apache License 2.0</a>
+  <a href="apps/gateway"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/card-gateway-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/card-gateway-light.webp"><img src="assets/readme/card-gateway-dark.webp" alt="Gateway: listens to Discord and keeps every queue" width="49%"></picture></a>
+  <a href="apps/engine"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/card-engine-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/card-engine-light.webp"><img src="assets/readme/card-engine-dark.webp" alt="Engine: plays the music in your voice channel" width="49%"></picture></a>
+  <a href="apps/resolver"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/card-resolver-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/card-resolver-light.webp"><img src="assets/readme/card-resolver-dark.webp" alt="Resolver: finds the song you asked for" width="49%"></picture></a>
+  <a href="apps/cli"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/card-cli-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/card-cli-light.webp"><img src="assets/readme/card-cli-dark.webp" alt="CLI: shows you how everything is running" width="49%"></picture></a>
+  <a href="apps/web"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/card-website-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/card-website-light.webp"><img src="assets/readme/card-website-dark.webp" alt="Website: the landing page and the guides" width="49%"></picture></a>
+  <a href="https://bolt.n10nce.dev/docs"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/card-docs-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/card-docs-light.webp"><img src="assets/readme/card-docs-dark.webp" alt="Docs: set it up, use it and see how it works" width="49%"></picture></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/footer-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/footer-light.webp"><img src="assets/readme/footer-dark.webp" alt="Copyright 2026 Anish Shobith P S (n10nce), Apache License 2.0" width="100%"></picture></a>
 </p>
