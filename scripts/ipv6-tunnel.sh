@@ -5,7 +5,7 @@ TUNNEL=${BOLT_TUNNEL_NAME:-he-ipv6}
 
 need() {
   if [ -z "${!1:-}" ]; then
-    echo "set $1 (see docs/architecture.md, IP rotation)" >&2
+    echo "set $1 (see https://bolt.n10nce.dev/docs/ip-rotation)" >&2
     exit 1
   fi
 }
