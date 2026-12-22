@@ -4,6 +4,7 @@ const CENTER = 50
 const HEAD_RADIUS = 50
 const HEAD_ROUNDING = 8
 const SLOT_WIDTH = 12
+const SMALL_SLOT_WIDTH = 17
 const SLOT_REACH = 12
 const SLOT_ROUNDING = 1.2
 const LEG_SLOPE = Math.tan(Math.PI / 6)
@@ -48,8 +49,8 @@ function cross([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point, [dx, dy]: Poin
 
 type Corner = { at: Point; radius: number }
 
-function halfCorners(): Corner[] {
-  const [top, elbow, tip, bottom] = offset(slotSpine, SLOT_WIDTH / 2)
+function halfCorners(slotWidth: number): Corner[] {
+  const [top, elbow, tip, bottom] = offset(slotSpine, slotWidth / 2)
   const slot = (at: Point) => ({ at, radius: SLOT_ROUNDING })
   const head = (index: number) => ({ at: corner(index), radius: HEAD_ROUNDING })
   return [
@@ -91,8 +92,9 @@ function toPath(curves: Curve[]) {
 export const headCurves = rounded(
   Array.from({ length: 6 }, (_, index) => ({ at: corner(index), radius: HEAD_ROUNDING })),
 )
-export const halfCurves = rounded(halfCorners())
+export const halfCurves = rounded(halfCorners(SLOT_WIDTH))
 
 export const headPath = toPath(headCurves)
 export const halfPath = toPath(halfCurves)
+export const smallHalfPath = toPath(rounded(halfCorners(SMALL_SLOT_WIDTH)))
 export const otherHalf = `rotate(180 ${CENTER} ${CENTER})`

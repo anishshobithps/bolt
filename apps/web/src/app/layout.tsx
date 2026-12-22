@@ -25,11 +25,11 @@ const code = Atkinson_Hyperlegible_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
-  title: { default: "Bolt, a Discord music bot you run yourself", template: "%s · Bolt" },
+  title: { default: "Bolt", template: "%s | Bolt" },
   description: site.description,
 }
 
-export const viewport: Viewport = { viewportFit: "cover" }
+export const viewport: Viewport = { viewportFit: "cover", themeColor: "#0f0e0e" }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

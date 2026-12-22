@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import sharp from "sharp"
-import { halfPath, otherHalf } from "../src/lib/mark.ts"
+import { halfPath, headPath, otherHalf, smallHalfPath } from "../src/lib/mark.ts"
 
 const VERMILION = "#ff4f1f"
 const OXIDE = "#0f0e0e"
@@ -9,22 +9,44 @@ const halves = `<path d="${halfPath}"/><path d="${halfPath}" transform="${otherH
 const mark = (fill: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="${fill}"><title>Bolt</title>${halves}</svg>\n`
 
-const tile = (share: number) => {
-  const inset = (100 - 100 * share) / 2
-  return Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024"><rect width="100" height="100" fill="${OXIDE}"/><g fill="${VERMILION}" transform="translate(${inset} ${inset}) scale(${share})">${halves}</g></svg>`,
-  )
+const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>Bolt</title><defs><linearGradient id="paint" x1=".2" x2=".8" y2="1"><stop stop-color="#ff7a4d"/><stop offset=".45" stop-color="${VERMILION}"/><stop offset="1" stop-color="#d63a10"/></linearGradient></defs><path d="${headPath}" fill="${OXIDE}"/><g fill="url(#paint)"><path d="${smallHalfPath}"/><path d="${smallHalfPath}" transform="${otherHalf}"/></g></svg>\n`
+
+const headTile = async (share: number, size: number) => {
+  const width = Math.round(size * share)
+  const head = await sharp("src/assets/og/head.png").resize(width, width).toBuffer()
+  return sharp({ create: { width: size, height: size, channels: 3, background: OXIDE } })
+    .composite([{ input: head }])
+    .png()
 }
 
-const square = (share: number, size: number, file: string) =>
-  sharp(tile(share)).resize(size, size).png().toFile(file)
+const toIco = (images: { size: number; data: Buffer }[]) => {
+  const header = Buffer.from([0, 0, 1, 0, images.length, 0])
+  let offset = header.length + images.length * 16
+  const entries = images.map(({ size, data }) => {
+    const entry = Buffer.alloc(16)
+    entry.set([size, size, 0, 0, 1, 0, 32, 0])
+    entry.writeUInt32LE(data.length, 8)
+    entry.writeUInt32LE(offset, 12)
+    offset += data.length
+    return entry
+  })
+  return Buffer.concat([header, ...entries, ...images.map(({ data }) => data)])
+}
+
+const faviconAt = async (size: number) => ({
+  size,
+  data: await sharp(Buffer.from(favicon), { density: 600 }).resize(size, size).png().toBuffer(),
+})
 
 await mkdir("public/brand", { recursive: true })
 await Promise.all([
   writeFile("public/brand/mark.svg", mark(VERMILION)),
-  writeFile("src/app/icon.svg", mark(VERMILION)),
-  square(0.6, 1024, "public/brand/avatar.png"),
-  square(0.66, 180, "src/app/apple-icon.png"),
+  writeFile("src/app/icon.svg", favicon),
+  writeFile("src/app/favicon.ico", toIco(await Promise.all([16, 32, 48].map(faviconAt)))),
+  (await headTile(0.78, 1024)).toFile("public/brand/avatar.png"),
+  (await headTile(0.84, 180)).toFile("src/app/apple-icon.png"),
+  (await headTile(0.72, 512)).toFile("public/brand/app-512.png"),
+  (await headTile(0.72, 192)).toFile("public/brand/app-192.png"),
 ])
 
 const ARROW =

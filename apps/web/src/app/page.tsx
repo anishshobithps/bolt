@@ -11,8 +11,16 @@ import { Sound } from "@/components/home/sound"
 import { Story } from "@/components/home/story"
 import { Untouched } from "@/components/home/untouched"
 import { Experience } from "@/components/signature/experience"
+import { previewMetadata } from "@/lib/og/metadata"
+import { homePreview } from "@/lib/og/pages"
+import { site } from "@/lib/site"
 
-export const metadata: Metadata = { alternates: { canonical: "/" } }
+const title = "Bolt, a Discord music bot you run yourself"
+
+export const metadata: Metadata = {
+  ...previewMetadata({ title, description: site.description, url: "/", image: homePreview.path }),
+  title: { absolute: title },
+}
 
 export default function Home() {
   return (

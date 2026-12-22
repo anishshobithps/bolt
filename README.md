@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://bolt.n10nce.dev"><b>Website</b></a> ·
-  <a href="https://bolt.n10nce.dev/docs/getting-started"><b>Get started</b></a> ·
-  <a href="https://bolt.n10nce.dev/docs/docker"><b>Docker</b></a> ·
-  <a href="https://bolt.n10nce.dev/docs/commands"><b>Commands</b></a> ·
+  <a href="https://bolt.n10nce.dev"><b>Website</b></a> &nbsp;
+  <a href="https://bolt.n10nce.dev/docs/getting-started"><b>Get started</b></a> &nbsp;
+  <a href="https://bolt.n10nce.dev/docs/docker"><b>Docker</b></a> &nbsp;
+  <a href="https://bolt.n10nce.dev/docs/commands"><b>Commands</b></a> &nbsp;
   <a href="https://bolt.n10nce.dev/docs/architecture"><b>How it works</b></a>
 </p>
 

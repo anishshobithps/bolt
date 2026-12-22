@@ -4,6 +4,8 @@ import { notFound } from "next/navigation"
 import { mdxComponents } from "@/components/docs/mdx-components"
 import { Pager } from "@/components/docs/pager"
 import { TableOfContents } from "@/components/docs/toc"
+import { previewMetadata } from "@/lib/og/metadata"
+import { docsPreviewPath } from "@/lib/og/pages"
 import { site } from "@/lib/site"
 import { source } from "@/lib/source"
 
@@ -17,8 +19,13 @@ async function findPage({ params }: DocsPageProps) {
 export const generateStaticParams = () => source.generateParams()
 
 export async function generateMetadata(props: DocsPageProps): Promise<Metadata> {
-  const { data, url } = await findPage(props)
-  return { title: data.title, description: data.description, alternates: { canonical: url } }
+  const { data, url, slugs } = await findPage(props)
+  return previewMetadata({
+    title: data.title,
+    description: data.description ?? site.description,
+    url,
+    image: docsPreviewPath(slugs),
+  })
 }
 
 export default async function DocsPage(props: DocsPageProps) {
