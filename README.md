@@ -37,3 +37,8 @@ To work on Bolt itself, [set it up without Docker](https://bolt.n10nce.dev/docs/
 | [Resolver](apps/resolver) | Go | Finds the song and a stream that plays |
 | [CLI](apps/cli) | Go | Watches over the running services |
 | [Website](apps/web) | Next.js | The landing page and the docs |
+
+<p align="center">
+  Copyright 2026 <a href="https://github.com/anishshobithps">Anish Shobith P S (n10nce)</a><br>
+  Licensed under the <a href="LICENSE">Apache License 2.0</a>
+</p>
