@@ -1,3 +1,4 @@
+import { letterFit } from "../mark"
 import { grooveSource, markSource, palette } from "./drawings"
 import { CARD } from "./size"
 
@@ -38,9 +39,13 @@ function Letters({ word, size }: { word: string; size: number }) {
         key={`bolt-${index}`}
         src={markSource}
         alt=""
-        width={size * 0.66}
-        height={size * 0.66}
-        style={{ marginBottom: size * 0.115, marginLeft: size * 0.02, marginRight: size * 0.035 }}
+        width={size * letterFit.size}
+        height={size * letterFit.size}
+        style={{
+          marginBottom: size * letterFit.lift,
+          marginLeft: size * letterFit.before,
+          marginRight: size * letterFit.after,
+        }}
       />
     )
   })

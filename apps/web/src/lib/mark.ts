@@ -98,3 +98,4 @@ export const headPath = toPath(headCurves)
 export const halfPath = toPath(halfCurves)
 export const smallHalfPath = toPath(rounded(halfCorners(SMALL_SLOT_WIDTH)))
 export const otherHalf = `rotate(180 ${CENTER} ${CENTER})`
+export const letterFit = { size: 0.66, lift: 0.249, before: 0.02, after: 0.035 }

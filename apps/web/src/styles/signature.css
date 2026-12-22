@@ -6,7 +6,7 @@
   width: 0.62em;
   height: 0.62em;
   margin-inline: 0.02em;
-  vertical-align: -0.045em;
+  vertical-align: -0.012em;
 }
 
 .headline-glyph {
@@ -14,7 +14,7 @@
   width: 0.66em;
   height: 0.66em;
   margin-inline: 0.015em;
-  vertical-align: -0.055em;
+  vertical-align: -0.013em;
   color: var(--glyph, var(--bolt));
 }
 

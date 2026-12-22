@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { render } from "takumi-js"
 import { grooves } from "../src/lib/grooves.ts"
-import { halfPath, otherHalf } from "../src/lib/mark.ts"
+import { halfPath, letterFit, otherHalf } from "../src/lib/mark.ts"
 
 const OUT = "../../assets/readme"
 const BOLT = "#ff4f1f"
@@ -55,7 +55,7 @@ const letters = (word: string, size: number) =>
     .filter(Boolean)
     .map((part) =>
       part === "o"
-        ? `<img src="${boltSource}" style="width:${size * 0.66}px;height:${size * 0.66}px;margin:0 ${size * 0.035}px ${size * 0.115}px ${size * 0.02}px"/>`
+        ? `<img src="${boltSource}" style="width:${size * letterFit.size}px;height:${size * letterFit.size}px;margin:0 ${size * letterFit.after}px ${size * letterFit.lift}px ${size * letterFit.before}px"/>`
         : `<span>${part}</span>`,
     )
     .join("")
