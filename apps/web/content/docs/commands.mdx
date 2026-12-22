@@ -1,0 +1,25 @@
+---
+title: Commands
+description: Every slash command, and who can use it
+---
+
+| Group | Commands |
+| --- | --- |
+| Playback | `/play query [next]`, `/skip`, `/back`, `/pause`, `/resume`, `/stop`, `/leave`, `/nowplaying`, `/seek seconds`, `/loop mode` |
+| `/queue` | `show [page]`, `shuffle`, `remove position`, `move from to` |
+| `/sound` | `show`, `volume percent`, `filters [eq] [normalize] [compressor]`, `crossfade seconds`, `gapless enabled` |
+| `/help` | every command |
+| `/owner` | `status`, `routes`, `free [address]`, `refresh`, for the bot's owners only |
+
+While the bot is in a voice channel, only people in that channel can control it. Anyone
+can use `/nowplaying`, `/queue show`, `/sound show` and `/help`. `/play` from another
+channel moves the bot only when nobody else is in its channel.
+
+The bot needs the `bot` and `applications.commands` scopes, plus Connect and
+Speak permissions in voice channels.
+
+## How they register
+
+Commands register on every READY, globally or in `BOLT_DEV_GUILD_ID`. `/owner refresh`
+registers them again on demand. `/help` and `/owner` reply privately, and `/owner` is
+hidden from members without Administrator.

@@ -1,0 +1,27 @@
+@font-face {
+  font-family: "Bolt Text Fallback";
+  src: local("Arial"), local("ArialMT"), local("Roboto");
+  size-adjust: 99%;
+  ascent-override: 99%;
+  descent-override: 32.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Bolt Code Fallback";
+  src: local("Courier New"), local("CourierNewPSMT");
+  size-adjust: 105.3%;
+  ascent-override: 93%;
+  descent-override: 30.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Bolt Heading Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold");
+  font-weight: 700 900;
+  size-adjust: 135.4%;
+  ascent-override: 58.3%;
+  descent-override: 17.7%;
+  line-gap-override: 0%;
+}

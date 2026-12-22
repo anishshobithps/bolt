@@ -1,0 +1,25 @@
+---
+title: CLI
+description: A live dashboard and one-off commands for the running services
+---
+
+```bash
+mise run cli
+```
+
+This opens a live dashboard of the engine nodes and the resolver. Press `/` to search,
+`f` to free banned addresses, `r` to refresh and `q` to quit. The same binary runs one-off
+commands:
+
+```bash
+mise run cli status
+```
+
+```bash
+mise run cli search daft punk
+```
+
+`routes` shows IP rotation and `free [ADDR...]` frees banned addresses, all of them when
+none are given. It reads `BOLT_ENGINE_NODES`, `BOLT_ENGINE_DNS`, `BOLT_ENGINE_ADDR` and
+`BOLT_RESOLVER_ADDR`, or `-engines` and `-resolver`. Names expand to every address they
+resolve to, so a Kubernetes headless Service shows each engine pod.

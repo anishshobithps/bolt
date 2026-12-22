@@ -1,0 +1,11 @@
+---
+title: Operations
+description: How to watch the services while they run
+---
+
+- **CLI.** `mise run cli` opens a live dashboard of engine nodes and the resolver, with
+  search and freeing banned addresses. `bolt status`, `search`, `routes` and `free` run
+  once and exit.
+- **Discord.** `/owner status`, `/owner routes`, `/owner free` and `/owner refresh` cover
+  the same ground from a server.
+- **Health.** Engine and resolver serve the gRPC health protocol, which Kubernetes probes.

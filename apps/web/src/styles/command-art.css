@@ -1,0 +1,111 @@
+.art-record,
+.art-knob {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.art-playhead {
+  translate: 156px 0;
+}
+
+@keyframes art-typed {
+  0% {
+    opacity: 0;
+  }
+  4%,
+  82% {
+    opacity: 1;
+  }
+  88%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes art-skip {
+  0%,
+  35% {
+    translate: 0 0;
+  }
+  60%,
+  100% {
+    translate: -100px 0;
+  }
+}
+
+@keyframes art-loop {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes art-shuffle {
+  0%,
+  18% {
+    translate: 0 0;
+  }
+  33%,
+  51% {
+    translate: 0 var(--first);
+  }
+  66%,
+  84% {
+    translate: 0 var(--second);
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes art-knob {
+  0%,
+  100% {
+    translate: 0 var(--lift);
+  }
+  50% {
+    translate: 0 var(--drop);
+  }
+}
+
+@keyframes art-playhead {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 312px 0;
+  }
+}
+
+.art-knob {
+  translate: 0 var(--lift);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .art-typed {
+    animation: art-typed 4s linear calc(var(--word) * 0.28s) infinite backwards;
+  }
+
+  .art-record {
+    animation: record 1.8s linear infinite;
+  }
+
+  .art-skip {
+    animation: art-skip 2.2s var(--ease-in-out) infinite;
+  }
+
+  .art-loop {
+    animation: art-loop 3s linear infinite;
+  }
+
+  .art-shuffle {
+    animation: art-shuffle 6s var(--ease-in-out) infinite;
+  }
+
+  .art-knob {
+    animation: art-knob 3.6s ease-in-out var(--delay) infinite;
+  }
+
+  .art-playhead {
+    animation: art-playhead 4.5s linear infinite;
+  }
+}

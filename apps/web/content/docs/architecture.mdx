@@ -1,0 +1,26 @@
+---
+title: Architecture
+description: Three services that talk gRPC, and what each one owns
+---
+
+## Services
+
+<ServiceMap />
+
+The CLI talks to the engine and the resolver directly.
+
+| Service | Owns | Why this language |
+| --- | --- | --- |
+| `apps/gateway` (Elixir) | Discord, slash commands, one player process per guild, persistence | Each guild is a cheap, supervised process; a crash restarts one player and nothing else |
+| `apps/engine` (Rust) | Voice, DAVE, decoding, filters, Opus | Audio runs on a 20 ms clock with no GC pauses |
+| `apps/resolver` (Go) | Search, metadata, stream URLs, caches, yt-dlp | Network calls and subprocesses; ships as one static binary |
+| `apps/cli` (Go) | Operator dashboard and commands | Bubble Tea and Lip Gloss, reusing the generated gRPC clients |
+
+Only the gateway holds the bot token. Postgres and Redis are optional: without them the
+bot runs entirely in memory.
+
+## Playing a track
+
+<PlaySequence />
+
+The last call warms the cache, so the next track starts without a cold lookup.

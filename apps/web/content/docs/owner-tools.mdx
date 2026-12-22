@@ -1,0 +1,10 @@
+---
+title: Owner tools
+description: Check on the bot and free addresses from inside Discord
+---
+
+Bolt reads its owners from Discord on every READY: the user who owns the application, or
+for a team-owned application the team owner and its admins. There is nothing to set.
+They can run `/owner status`, `/owner routes`, `/owner free [address]` and
+`/owner refresh`, which registers the slash commands again. `/owner` is hidden from
+members without Administrator and refused for anyone who isn't an owner.

@@ -1,0 +1,173 @@
+@layer components {
+  .site-nav {
+    position: sticky;
+    inset-block-start: 0.75rem;
+    z-index: 30;
+    height: 3.75rem;
+    margin-block-start: 0.75rem;
+    padding-inline: calc(var(--gutter) - var(--inset));
+  }
+
+  .site-nav-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 100%;
+    padding-inline: calc(var(--inset) - 1px) 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: 1.125rem;
+    background: color-mix(in oklch, var(--card), transparent 18%);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.05) inset,
+      0 12px 32px -12px rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(18px) saturate(1.3);
+  }
+
+  .nav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    border-radius: 0.75rem;
+    padding-inline: 0.875rem;
+    color: var(--muted-foreground);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    transition:
+      color 150ms ease-out,
+      background-color 150ms ease-out;
+
+    &[aria-current] {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--foreground);
+      }
+    }
+  }
+
+  .tab-thread {
+    position: absolute;
+    inset-block-end: 0.3125rem;
+    inset-inline: 0.875rem;
+    height: 3px;
+    border-radius: 99px;
+    background: repeating-linear-gradient(
+      108deg,
+      var(--primary) 0 3px,
+      color-mix(in oklch, var(--primary), transparent 65%) 3px 5px
+    );
+  }
+
+  @keyframes tab-thread {
+    from {
+      scale: 0 1;
+    }
+  }
+
+  .nav-icon {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.75rem;
+    color: var(--muted-foreground);
+    transition:
+      color 150ms ease-out,
+      background-color 150ms ease-out;
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--muted);
+        color: var(--foreground);
+      }
+    }
+
+    @media (pointer: coarse) {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+  }
+
+  .nav-art {
+    position: relative;
+    flex: 1;
+    align-self: stretch;
+    margin-inline: 2.5rem;
+    container-type: inline-size;
+
+    @media (width < 64rem) {
+      display: none;
+    }
+  }
+
+  .nav-rod {
+    position: absolute;
+    inset-block: calc(50% - 5px);
+    inset-inline: 0;
+    border-radius: 99px;
+    background:
+      linear-gradient(rgb(0 0 0 / 0.45), transparent 35% 60%, rgb(0 0 0 / 0.5)),
+      repeating-linear-gradient(104deg, var(--thumb) 0 3px, var(--thumb-groove) 4px 5px, transparent 6px 8px);
+    mask-image: linear-gradient(to right, transparent, black 8% 92%, transparent);
+  }
+
+  .nav-nut {
+    position: absolute;
+    inset-block-start: calc(50% - 0.875rem);
+    inset-inline-start: 0;
+  }
+
+  .nav-nut::before {
+    position: absolute;
+    inset: -3px;
+    z-index: -1;
+    border-radius: 99px;
+    background: var(--card);
+    content: "";
+  }
+
+  @keyframes nav-travel {
+    to {
+      translate: calc(100cqi - 100%) 0;
+    }
+  }
+
+  @keyframes nav-turn {
+    to {
+      rotate: 6turn;
+    }
+  }
+
+  @keyframes wind {
+    to {
+      rotate: 3turn;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tab-thread {
+      animation: tab-thread 350ms var(--ease-out);
+    }
+
+    @supports (animation-timeline: scroll()) {
+      .nav-nut {
+        animation: nav-travel linear both;
+        animation-timeline: scroll(root);
+      }
+
+      .nav-nut-turn {
+        animation: nav-turn linear both;
+        animation-timeline: scroll(root);
+      }
+
+      .site-nav .glyph {
+        animation: wind linear both;
+        animation-timeline: scroll(root);
+      }
+    }
+  }
+}

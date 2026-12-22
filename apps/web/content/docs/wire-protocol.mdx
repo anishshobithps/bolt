@@ -1,0 +1,19 @@
+---
+title: Wire protocol
+description: The gRPC contracts, and every event the engine sends
+---
+
+- proto3 contracts in `proto/bolt/v1/`, checked by `buf lint` and `buf breaking`.
+- Rust generates its code in `build.rs`; Go and Elixir come from `buf generate`.
+  Generated code isn't committed.
+- The engine streams every event to the gateway over one `Subscribe` call, which the
+  gateway reopens after an engine restart.
+
+| Event | When |
+| --- | --- |
+| `TrackLoading`, `TrackStarted`, `TrackResumed`, `TrackPaused`, `TrackSeeked` | playback changes |
+| `TrackEnded` | `FINISHED`, `STOPPED`, `REPLACED`, `FAILED` or `DISCONNECTED` |
+| `TrackFailed`, `TrackStuck` | a decode or network error; no progress for 10 s |
+| `PlayerUpdate` | every 5 s: position, status, volume, connected |
+| `VoiceConnected`, `VoiceReconnected`, `VoiceDisconnected` | voice session changes |
+| `EngineStats` | every 30 s: players, playing players, uptime, draining |

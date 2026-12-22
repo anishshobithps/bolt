@@ -1,0 +1,26 @@
+---
+title: Resolver
+description: The Go service that handles search, metadata, stream URLs and IP rotation
+---
+
+<LookupFlow />
+
+| Layer | Holds | Lifetime |
+| --- | --- | --- |
+| In-memory LRU | 2,048 searches, 4,096 streams per replica | 10 min for searches, until the URL expires for streams |
+| `singleflight` | one lookup in flight per key | the call, with its own 30 s timeout |
+| Redis (optional) | the same entries, shared by every replica | the same TTLs; a call that takes over 250 ms counts as a miss |
+
+- **Sources.** Each source is a package under `internal/source/` implementing
+  `source.Source`. `BOLT_SOURCES` sets the order; the first success wins and a failure
+  falls through to the next. A new source is one package and one line in `catalog()`.
+- **youtube.** Native InnerTube search and video metadata over pooled HTTP/2: about 0.6 s
+  per search and 0.2 s per link.
+- **ytdlp.** Streams, playlists (capped by `BOLT_PLAYLIST_LIMIT`) and every other site.
+  Each run gets its own process group, one retry on transient errors, and at most 8 run
+  at once. Deno solves YouTube's JavaScript challenges.
+- **IP rotation.** With `BOLT_IP_BLOCKS` set, requests spread across an IPv4 or IPv6
+  block and a rate-limited address is set aside. Strategies: `rotate-on-ban`,
+  `load-balance`, `nano-switch`, `rotating-nano-switch`. YouTube signs the requester's IP
+  into each URL, so `Stream.source_address` tells the engine which address to download
+  from. Respect each platform's terms.

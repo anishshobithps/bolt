@@ -1,0 +1,25 @@
+---
+title: Gateway
+description: The Elixir service that talks to Discord and runs one player for each server
+---
+
+- **Players.** One `GenServer` per guild, found through a `Registry` and started under a
+  `PartitionSupervisor`, so lookups and spawns never queue behind one process.
+- **Queue.** A zipper: capped history, the current track and an Erlang `:queue` of what's
+  next. Append, play-next, advance and back are amortised O(1); the queue holds up to
+  5,000 tracks.
+- **Engine nodes.** Engines come from `BOLT_ENGINE_NODES` or `BOLT_ENGINE_DNS`, re-resolved
+  every 5 s. A new guild goes to the node with the fewest guilds, then the fewest playing.
+  When a node drains or fails, its guilds move and resume from their last position.
+- **Failures.** A track that can't be loaded is dropped, even in a loop, so it can't be
+  retried forever. When the resolver or the engine can't be reached, the queue is kept and
+  the player retries every 3 s. A paused player stays paused when its guild moves.
+- **Persistence.** With `BOLT_DATABASE_URL`, settings and queues are saved to Postgres and
+  queues come back after a restart. `Store.Migrator` retries migrations with backoff, so
+  the gateway boots while Postgres is down. Writes are coalesced per guild, touch only the
+  changed fields, and stay queued until the database answers.
+- **Owners.** On every READY the gateway reads the application from Discord. The owner is
+  the user who owns the app, or for a team app the team owner and its admins. Only they
+  can run `/owner`.
+
+[Commands](/docs/commands) lists what people can run.

@@ -1,0 +1,121 @@
+---
+title: Run with Docker
+description: Start the whole bot with one command, without installing Elixir, Rust or Go
+---
+
+## What you need
+
+- Docker with Compose, which comes with Docker Desktop.
+- A Discord bot token. [Get started](/docs/getting-started) covers the scopes and permissions the bot needs.
+
+## Start the bot
+
+```bash
+git clone https://github.com/anishshobithps/bolt && cd bolt
+```
+
+```bash
+cp .env.example .env
+```
+
+Set `BOLT_DISCORD_TOKEN` in `.env`, then build and start everything:
+
+```bash
+docker compose up --build -d
+```
+
+The first build compiles all three services, so it takes a while. Later builds reuse what
+hasn't changed. Follow the gateway until it logs `READY`:
+
+```bash
+docker compose logs -f gateway
+```
+
+Then join a voice channel and run `/play`.
+
+## What it starts
+
+| Container | What it does |
+| --- | --- |
+| `gateway` | Talks to Discord and keeps the queues |
+| `engine` | Plays the audio, with two running so one can take over from the other |
+| `resolver` | Finds songs and streams |
+| `postgres` | Saves settings and queues in the `postgres` volume |
+| `redis` | Caches lookups in memory |
+
+The containers reach each other on Compose's own network and publish no ports, so nothing
+is open to the outside.
+
+## Settings
+
+Compose reads these from `.env` and fills in the addresses, Postgres and Redis itself.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `BOLT_DISCORD_TOKEN` | required | The bot token |
+| `BOLT_DEV_GUILD_ID` | empty | Registers slash commands in this server only |
+| `BOLT_SOURCES` | `youtube,ytdlp` | Enabled sources, in priority order |
+| `BOLT_DEFAULT_SEARCH` | `ytsearch` | The prefix used for plain-text searches |
+| `BOLT_PLAYLIST_LIMIT` | `100` | The most tracks taken from one playlist |
+| `ENGINE_LOG` | `info` | Log filter for the engine |
+
+<Callout>
+The Compose file doesn't pass the `BOLT_IP_*` settings to the resolver, so
+[IP rotation](/docs/ip-rotation) needs the setup without Docker.
+</Callout>
+
+## Everyday commands
+
+See what's running:
+
+```bash
+docker compose ps
+```
+
+Run more engines when the bot is busy:
+
+```bash
+docker compose up -d --scale engine=3
+```
+
+Update to the latest version:
+
+```bash
+git pull && docker compose up --build -d
+```
+
+Stop the bot and keep its settings and queues:
+
+```bash
+docker compose down
+```
+
+Adding `-v` to that last command also deletes the Postgres volume, and every saved queue
+and setting with it.
+
+The [CLI](/docs/cli) can't reach the services from outside Compose, because no ports are
+published. Use [`/owner status`](/docs/owner-tools) in Discord instead.
+
+## Build one image
+
+Every Dockerfile builds from the root of the repo, because the services share `proto/`:
+
+```bash
+docker build -f apps/engine/Dockerfile -t bolt/engine:dev .
+```
+
+## Kubernetes
+
+The same images run on Kubernetes with the manifests in `deploy/k8s`. Build all three,
+push them to a registry your cluster can pull from, and set their names under `images` in
+`kustomization.yaml`. Then fill in the secrets:
+
+```bash
+cp deploy/k8s/secrets.env.example deploy/k8s/secrets.env
+```
+
+```bash
+kubectl apply -k deploy/k8s
+```
+
+Engines and resolvers scale with CPU use, and there is always exactly one gateway.

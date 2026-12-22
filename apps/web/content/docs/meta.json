@@ -1,0 +1,24 @@
+{
+  "title": "Bolt",
+  "pages": [
+    "---Start---",
+    "index",
+    "getting-started",
+    "docker",
+    "commands",
+    "---Run it---",
+    "configuration",
+    "owner-tools",
+    "cli",
+    "ip-rotation",
+    "operations",
+    "---How it works---",
+    "architecture",
+    "gateway",
+    "engine",
+    "resolver",
+    "wire-protocol",
+    "---Work on it---",
+    "contributing"
+  ]
+}

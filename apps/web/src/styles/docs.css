@@ -1,0 +1,311 @@
+@layer components {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  .thread {
+    background: repeating-linear-gradient(
+      -14deg,
+      var(--border) 0 3px,
+      color-mix(in oklch, var(--border), transparent 60%) 3px 7px
+    );
+  }
+
+  .nut {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    transform: translateY(calc(var(--nut-y, 1rem) - 50%));
+  }
+
+  .nut-turn {
+    rotate: var(--nut-turn, 0deg);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .nut {
+      transition: transform 500ms var(--ease-in-out);
+    }
+
+    .nut-turn {
+      transition: rotate 500ms var(--ease-in-out);
+    }
+  }
+
+  ::highlight(fd-search) {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+
+  .prose {
+    font-size: 1.0625rem;
+    line-height: 1.7;
+    text-wrap: pretty;
+
+    > * + * {
+      margin-block-start: 1.25rem;
+    }
+
+    :is(h2, h3, h4) {
+      font-family: var(--font-display);
+      font-weight: 750;
+      font-stretch: 106%;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      text-wrap: balance;
+    }
+
+    h2 {
+      margin-block-start: 3.25rem;
+      font-size: 1.75rem;
+    }
+
+    h3 {
+      margin-block-start: 2.25rem;
+      font-size: 1.3125rem;
+    }
+
+    > :first-child {
+      margin-block-start: 0;
+    }
+
+    :is(ul, ol) {
+      padding-inline-start: 1.5rem;
+    }
+
+    ul {
+      list-style: disc;
+    }
+
+    ol {
+      list-style: decimal;
+    }
+
+    li::marker {
+      color: var(--primary);
+    }
+
+    li + li {
+      margin-block-start: 0.5rem;
+    }
+
+    strong {
+      font-weight: 700;
+    }
+
+    :is(p, li, td) a {
+      color: var(--primary);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+      text-decoration-thickness: 1px;
+
+      @media (hover: hover) {
+        &:hover {
+          text-decoration-thickness: 2px;
+        }
+      }
+    }
+
+    :is(p, li, td, th) code {
+      border-radius: 0.375rem;
+      background: var(--muted);
+      padding: 0.125em 0.375em;
+      color: var(--code-inline);
+      font-size: 0.9em;
+      overflow-wrap: break-word;
+    }
+  }
+
+  .heading-link {
+    @media (hover: hover) {
+      &:hover::after {
+        content: " #" / "";
+        color: var(--primary);
+      }
+    }
+  }
+
+  .code-block {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--code);
+  }
+
+  .prose .shell-line::before {
+    content: "$ " / "";
+    color: var(--muted-foreground);
+    user-select: none;
+  }
+
+  .steps ol {
+    display: grid;
+    gap: 1rem;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+
+  .steps ol > li {
+    position: relative;
+    margin: 0;
+    padding-inline-start: 3.25rem;
+    min-height: 2.25rem;
+    counter-increment: step;
+  }
+
+  .steps ol > li::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2.25rem;
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    content: counter(step);
+    font-weight: 800;
+  }
+
+  .callout {
+    display: flex;
+    gap: 0.875rem;
+    border: 1px solid color-mix(in oklch, var(--primary), transparent 55%);
+    border-radius: 0.875rem;
+    background: color-mix(in oklch, var(--primary), transparent 91%);
+    padding: 1rem 1.25rem;
+  }
+
+  .diagram,
+  .table-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--card);
+  }
+
+  .diagram {
+    padding: 1.5rem;
+
+    > svg {
+      width: 100%;
+      min-width: 46rem;
+      height: auto;
+    }
+  }
+
+  .diagram-group {
+    fill: color-mix(in oklch, var(--muted), transparent 45%);
+    stroke: var(--border);
+    stroke-dasharray: 3 6;
+  }
+
+  .diagram-outside,
+  .diagram-step {
+    fill: var(--background);
+    stroke: var(--border);
+    stroke-width: 1.5px;
+  }
+
+  .diagram-service {
+    fill: var(--background);
+    stroke: var(--metal);
+    stroke-width: 2px;
+  }
+
+  .diagram-nylon {
+    --metal: var(--nylon);
+  }
+
+  .diagram-brass {
+    --metal: var(--brass);
+  }
+
+  .diagram-zinc {
+    --metal: var(--zinc);
+  }
+
+  .diagram-reply {
+    fill: color-mix(in oklch, var(--primary), transparent 86%);
+    stroke: var(--primary);
+    stroke-width: 1.5px;
+  }
+
+  .diagram-line {
+    fill: none;
+    stroke: var(--muted-foreground);
+    stroke-width: 1.5px;
+  }
+
+  .diagram-tip {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: 1.75px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .diagram-lane {
+    stroke: color-mix(in oklch, var(--metal, var(--muted-foreground)), transparent 55%);
+    stroke-width: 2px;
+  }
+
+  .diagram-band {
+    fill: color-mix(in oklch, var(--muted), transparent 40%);
+  }
+
+  .diagram-dot {
+    fill: var(--muted-foreground);
+  }
+
+  .diagram-title {
+    fill: var(--foreground);
+    font-size: 19px;
+    font-weight: 700;
+  }
+
+  .diagram-label,
+  .diagram-message {
+    fill: var(--muted-foreground);
+    font-size: 16px;
+  }
+
+  .diagram-message {
+    fill: var(--foreground);
+    font-size: 17px;
+    paint-order: stroke;
+    stroke: color-mix(in oklch, var(--muted) 60%, var(--card));
+    stroke-width: 9px;
+    stroke-linejoin: round;
+  }
+
+  .table-scroll table {
+    width: 100%;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+  }
+
+  .table-scroll :is(th, td) {
+    min-width: 8rem;
+    padding: 0.75rem 1rem;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .table-scroll th {
+    background: var(--muted);
+    font-weight: 700;
+  }
+
+  .table-scroll td {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .table-scroll td:first-child code {
+    white-space: nowrap;
+  }
+}

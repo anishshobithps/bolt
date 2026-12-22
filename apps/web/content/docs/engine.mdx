@@ -1,0 +1,22 @@
+---
+title: Engine
+description: The Rust service that handles voice, encryption, filters and Opus
+---
+
+- **Voice.** songbird 0.6.1 with the `driver` feature handles the voice WebSocket, UDP,
+  RTP, transport encryption, DAVE (through `davey`) and reconnects.
+- **Pass-through.** The resolver prefers 48 kHz Opus, which on YouTube is format 251.
+  When nothing touches the samples, songbird forwards the original packets with no decode
+  and no re-encode. Volume other than 100%, a crossfade or a filter switches to decode,
+  mix and re-encode.
+- **Filters.** A SIMD-friendly chain on `f32` samples: a biquad EQ preset computed in `f64`, a loudness normalizer aiming at
+  -14 LUFS, and a soft-knee compressor. Turning filters on restarts the current track at
+  its position so it leaves pass-through.
+- **Blending.** Crossfade overlaps the end of a track with the next by up to 12 s.
+  Gapless starts the next track 250 ms early. Live, looped and short tracks never blend.
+  A volume change applies during the blend, and a pause ends it.
+- **Bitrate.** The encoder follows the voice channel's bitrate, 64 to 384 kbps.
+- **Stats.** Playing players are counted from track events. songbird only answers questions
+  about a track while voice is connected, so a query waits at most 4 s for it.
+- **Draining.** On `SIGTERM` the engine reports itself draining for
+  `BOLT_ENGINE_DRAIN_SECONDS`, the gateway moves its guilds, and then it stops.

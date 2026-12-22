@@ -4,6 +4,8 @@
 !.env.example
 .mise
 target
+apps/web
+assets
 apps/engine/target
 apps/resolver/gen
 apps/gateway/_build

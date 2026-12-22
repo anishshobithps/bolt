@@ -1,0 +1,98 @@
+:root {
+  --oxide: oklch(0.158 0.003 40);
+  --graphite: oklch(0.19 0.004 40);
+  --iron: oklch(0.228 0.005 40);
+  --steel: oklch(0.31 0.006 40);
+  --chalk: oklch(0.955 0.004 60);
+  --bolt: oklch(0.678 0.219 35);
+  --nylon: oklch(0.66 0.16 255);
+  --brass: oklch(0.82 0.13 85);
+  --zinc: oklch(0.83 0.012 240);
+  --inset: 0.75rem;
+  --gutter: 1.25rem;
+
+  @media (width >= 48rem) {
+    --inset: 1.25rem;
+    --gutter: max(2.25rem, calc(50vw - 42.5rem));
+  }
+}
+
+:root,
+[data-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
+[data-color-scheme="system"] {
+  color-scheme: light dark;
+}
+
+[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+:root:has([data-always-dark]) {
+  color-scheme: dark;
+}
+
+:root,
+[data-color-scheme] {
+  --background: light-dark(oklch(0.985 0.002 60), var(--oxide));
+  --foreground: light-dark(oklch(0.2 0.005 40), var(--chalk));
+  --card: light-dark(oklch(1 0 0), var(--graphite));
+  --card-foreground: var(--foreground);
+  --muted: light-dark(oklch(0.945 0.003 60), var(--iron));
+  --muted-foreground: light-dark(oklch(0.45 0.006 40), oklch(0.735 0.006 60));
+  --border: light-dark(oklch(0.885 0.004 60), oklch(0.285 0.006 40));
+  --primary: light-dark(oklch(0.55 0.195 35), var(--bolt));
+  --primary-foreground: light-dark(oklch(0.99 0.003 60), oklch(0.16 0.01 40));
+  --ring: light-dark(oklch(0.55 0.195 35), oklch(0.76 0.16 45));
+  --thumb: light-dark(oklch(0.72 0.006 40), oklch(0.42 0.007 40));
+  --thumb-groove: light-dark(oklch(0.8 0.005 40), oklch(0.34 0.006 40));
+  --code: light-dark(oklch(0.97 0.003 60), oklch(0.132 0.003 40));
+  --code-inline: light-dark(oklch(0.47 0.13 40), oklch(0.85 0.085 55));
+  --code-command: light-dark(oklch(0.55 0.195 35), oklch(0.72 0.19 38));
+  --code-action: light-dark(oklch(0.48 0.16 255), oklch(0.77 0.115 250));
+  --code-flag: light-dark(oklch(0.47 0.1 165), oklch(0.82 0.11 165));
+  --code-string: light-dark(oklch(0.49 0.1 75), oklch(0.86 0.12 85));
+  --shiki-foreground: var(--foreground);
+  --shiki-comment: var(--muted-foreground);
+  --shiki-string: var(--code-string);
+  --shiki-keyword: var(--code-command);
+  --shiki-type: var(--code-command);
+  --shiki-function: var(--code-command);
+  --shiki-number: var(--code-flag);
+  --shiki-property: var(--code-action);
+  --shiki-variable: var(--foreground);
+  --shiki-operator: var(--muted-foreground);
+  --shiki-punctuation-bracket: var(--muted-foreground);
+}
+
+[data-tone] {
+  color-scheme: dark;
+  background-color: var(--background);
+  color: var(--foreground);
+  --foreground: var(--chalk);
+  --card-foreground: var(--chalk);
+  --muted-foreground: oklch(0.735 0.006 60);
+  --primary: var(--bolt);
+  --primary-foreground: oklch(0.16 0.01 40);
+  --ring: oklch(0.76 0.16 45);
+  --code-command: oklch(0.72 0.19 38);
+  --code-action: oklch(0.77 0.115 250);
+  --code-flag: oklch(0.82 0.11 165);
+  --code-string: oklch(0.86 0.12 85);
+}
+
+[data-tone="oxide"] {
+  --background: var(--oxide);
+  --card: var(--graphite);
+  --muted: var(--iron);
+  --border: oklch(0.285 0.006 40);
+}
+
+[data-tone="graphite"] {
+  --background: var(--graphite);
+  --card: var(--iron);
+  --muted: oklch(0.265 0.005 40);
+  --border: var(--steel);
+}

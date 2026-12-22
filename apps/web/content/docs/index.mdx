@@ -1,0 +1,54 @@
+---
+title: What Bolt is
+description: A Discord music bot you run yourself, made of three services that start with one command
+---
+
+Someone types `/play`, and Bolt joins their voice channel, finds the song and plays it.
+Everything runs on your own machine or cluster, with your own bot token.
+
+- At 100% volume with no filters, Opus from YouTube goes to Discord without being decoded or encoded again.
+- You can shape the sound with six equalizer presets, loudness normalizing, a compressor, crossfade up to 12 seconds and gapless playback.
+- With Postgres, queues and settings survive a restart, and if an engine goes down while another is running, the music moves over and carries on from the same position.
+- Voice uses DAVE, Discord's end-to-end encryption, and only people in the channel can control the player.
+
+## The parts
+
+Each part is written in the language that suits its job, and they talk gRPC.
+
+<Parts>
+  <Part name="Gateway" language="Elixir" logo="elixir" href="/docs/gateway">
+    Listens to Discord, answers slash commands and keeps a queue for every server.
+  </Part>
+  <Part name="Engine" language="Rust" logo="rust" href="/docs/engine">
+    Decodes, filters, encrypts and sends the audio to your voice channel.
+  </Part>
+  <Part name="Resolver" language="Go" logo="go" href="/docs/resolver">
+    Turns a search or a link into a stream that plays, and remembers the answer.
+  </Part>
+  <Part name="CLI" language="Go" logo="go" href="/docs/cli">
+    Shows the running services in a live dashboard, for whoever looks after the bot.
+  </Part>
+</Parts>
+
+## What happens when you type `/play`
+
+<Steps>
+
+1. The gateway checks which voice channel you're in and asks the resolver for the song.
+2. The resolver searches YouTube first and falls back to yt-dlp, which covers every other site.
+3. The gateway joins your channel and hands the voice session to an engine.
+4. The engine plays the song while the next one is looked up in advance, so it starts without a wait.
+
+</Steps>
+
+[Architecture](/docs/architecture) has the full sequence.
+
+## What you can add
+
+Bolt runs entirely in memory out of the box. These are optional.
+
+| Add | And you get |
+| --- | --- |
+| Postgres | Settings and queues that survive a restart |
+| Redis | One lookup cache shared by every resolver |
+| An IPv6 block | [IP rotation](/docs/ip-rotation), for a busy bot that YouTube starts to rate-limit |

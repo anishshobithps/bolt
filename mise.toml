@@ -11,6 +11,8 @@ protoc-gen-go = "1.36.12"
 protoc-gen-go-grpc = "1.6.2"
 yt-dlp = "2026.12.12"
 deno = "2.9.9"
+node = "24.18.0"
+pnpm = "11.25.0"
 
 [env]
 _.file = ".env"
@@ -88,6 +90,25 @@ run = "target/bolt"
 description = "Run engine, resolver and gateway together"
 depends = ["dev:engine", "dev:resolver", "dev:gateway"]
 
+[tasks."setup:web"]
+description = "Install the website's packages"
+dir = "apps/web"
+sources = ["package.json", "pnpm-lock.yaml"]
+outputs = ["node_modules/.modules.yaml"]
+run = "pnpm install --frozen-lockfile"
+
+[tasks.web]
+description = "Serve the website and docs at localhost:3000"
+depends = ["setup:web"]
+dir = "apps/web"
+run = "pnpm dev"
+
+[tasks."build:web"]
+description = "Build the website and docs"
+depends = ["setup:web"]
+dir = "apps/web"
+run = "pnpm build"
+
 [tasks."ipv6:tunnel"]
 description = "Bring the tunnel broker IPv6 block up, down or check it (Linux, needs root): up | down | check"
 run = "sudo -E scripts/ipv6-tunnel.sh"
@@ -121,6 +142,12 @@ description = "Format check and tests for the gateway"
 dir = "apps/gateway"
 run = "mix format --check-formatted && mix test"
 
+[tasks."check:web"]
+description = "Format check, lints and types for the website"
+depends = ["setup:web"]
+dir = "apps/web"
+run = "pnpm lint && pnpm typecheck"
+
 [tasks.check]
-description = "Format checks, lints and tests for all services, side by side"
-depends = ["check:proto", "check:engine", "check:resolver", "check:cli", "check:gateway"]
+description = "Format checks, lints and tests for everything, side by side"
+depends = ["check:proto", "check:engine", "check:resolver", "check:cli", "check:gateway", "check:web"]

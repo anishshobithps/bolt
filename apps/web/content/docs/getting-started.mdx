@@ -1,0 +1,63 @@
+---
+title: Get started
+description: From a fresh clone to a bot playing music in your server
+---
+
+This guide installs everything with mise, which is best for working on Bolt. To only run
+the bot, [Docker](/docs/docker) is quicker to set up.
+
+## What you need
+
+- **mise 2026.7.0 or newer.** It installs every other tool at a pinned version: Erlang,
+  Elixir, Rust, Go, protoc, buf, yt-dlp and Deno.
+- **A Discord application with a bot user.** Invite it with the `bot` and
+  `applications.commands` scopes, and give it Connect and Speak in your voice channels.
+- **For IP rotation only:** a Linux server with a public IPv4 address. macOS is fine for
+  development, but it has no way to bind a whole address block.
+
+## Install
+
+```bash
+mise install
+```
+
+```bash
+mise run setup
+```
+
+`mise run setup` puts Hex, Rebar and the Elixir protobuf plugin under `.mise/` inside
+the repo, so your global Elixir setup stays untouched.
+
+## Configure
+
+```bash
+cp .env.example .env
+```
+
+mise loads `.env` for every task. Set `BOLT_DISCORD_TOKEN` to your bot token. While
+developing, set `BOLT_DEV_GUILD_ID` to your test server's ID, so slash commands register
+in that one server right away instead of globally.
+
+[Configuration](/docs/configuration) lists every other variable.
+
+## Run
+
+```bash
+mise run dev
+```
+
+This starts the engine, resolver and gateway together. It regenerates the protobuf code
+first whenever the protos change. These lines mean everything is up:
+
+- `bolt engine listening addr=127.0.0.1:50051`
+- `bolt resolver listening` with `"sources":["youtube","ytdlp"]`
+- `ytdlp ready` with the yt-dlp version
+- `READY` from the gateway
+
+The gateway usually starts before the engine, so the first second or two often shows
+`engine event stream closed: {:subscribe_failed, ... no healthy connection ...}`. It
+retries every 2 seconds and connects as soon as the engine listens. Ignore it.
+
+Then join a voice channel and run `/play never gonna give you up`. Searches go to
+YouTube by default. `/play scsearch: lofi` searches SoundCloud instead. `/help` lists
+every command.
