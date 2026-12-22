@@ -16,11 +16,10 @@
     padding-inline: calc(var(--inset) - 1px) 0.625rem;
     border: 1px solid var(--border);
     border-radius: 1.125rem;
-    background: color-mix(in oklch, var(--card), transparent 18%);
+    background: var(--card);
     box-shadow:
       0 1px 0 rgb(255 255 255 / 0.05) inset,
       0 12px 32px -12px rgb(0 0 0 / 0.45);
-    backdrop-filter: blur(18px) saturate(1.3);
   }
 
   .nav-link {

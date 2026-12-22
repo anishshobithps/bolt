@@ -42,7 +42,16 @@ export function Story() {
   return (
     <section data-tone="oxide" data-scene="story" className="relative h-[260svh]">
       <div className="gutter sticky top-0 grid h-svh grid-rows-[minmax(0,1fr)_auto] gap-3 pt-22 pb-6 sm:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] sm:grid-rows-none sm:items-center sm:gap-8">
-        <div data-slot-3d="" className="h-full min-h-0 sm:order-last" />
+        <div data-slot-3d="" className="relative h-full min-h-0 sm:order-last">
+          <img
+            src="/brand/stack.webp"
+            alt=""
+            width={1027}
+            height={914}
+            loading="lazy"
+            className="still-stack absolute inset-x-[6%] top-1/4 h-[66%] w-[88%] object-contain"
+          />
+        </div>
         <div>
           <Headline
             text="Three jobs, one bolt"

@@ -5,7 +5,7 @@ import {
   type Material,
   MathUtils,
   Mesh,
-  MeshPhysicalMaterial,
+  MeshStandardMaterial,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
@@ -23,11 +23,15 @@ import { headHalf, plates, shank, slotFloor } from "./shapes"
 
 const { damp } = MathUtils
 const IDLE_AFTER = 3000
-const ACTIVE_INTERVAL = 1 / 62
+const ACTIVE_INTERVAL = 0
+const SMOOTH_FRAME = 1 / 60
 const IDLE_INTERVAL = 1 / 31
 const RECORD_SPEED = (33.3 / 60) * 2 * Math.PI
 const TAP_SPIN = 26
 const MAX_RATIO = 1.75
+const MIN_RATIO = 0.6
+const RATIO_STEP = 0.7
+const PIXEL_BUDGET = 4_000_000
 const SNAP = 1e6
 const SETTLE_FRAMES = 30
 
@@ -50,19 +54,23 @@ function readColor(token: string) {
   return color.setRGB(red / 255, green / 255, blue / 255, SRGBColorSpace)
 }
 
+const hasGpu = () =>
+  document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true }) !== null
+
 export class Engine {
   private readonly renderer: WebGLRenderer
   private readonly camera = new PerspectiveCamera(30, 1, 0.5, 200)
   private readonly stage = new Scene()
   private readonly rig = new Group()
   private readonly bolt = new Group()
-  private readonly plates: Mesh<ReturnType<typeof plates>[number], MeshPhysicalMaterial>[]
+  private readonly plates: Mesh<ReturnType<typeof plates>[number], MeshStandardMaterial>[]
   private readonly metals = ["--nylon", "--brass", "--zinc"].map(readColor)
   private readonly cold = readColor("--steel")
   private readonly raycaster = new Raycaster()
   private readonly pointer = new Vector2()
   private readonly lean = new Vector2()
-  private ratio = Math.min(devicePixelRatio, MAX_RATIO)
+  private readonly gpu = hasGpu()
+  private ratio = this.gpu ? Math.min(devicePixelRatio, MAX_RATIO) : MIN_RATIO
   private impulse = 0
   private squash = 0
   private spin = 0.35
@@ -70,6 +78,7 @@ export class Engine {
   private touchedAt = -Infinity
   private slow = 0
   private slotTop = 0
+  private left = 0
   private drawn = ""
   private unsettled = SETTLE_FRAMES
   interval = ACTIVE_INTERVAL
@@ -78,7 +87,7 @@ export class Engine {
     this.renderer = new WebGLRenderer({
       canvas: options.canvas,
       alpha: true,
-      antialias: true,
+      antialias: this.gpu,
       preserveDrawingBuffer: options.still,
       powerPreference: "high-performance",
     })
@@ -94,8 +103,8 @@ export class Engine {
   }
 
   private buildBolt() {
-    const paint = new MeshPhysicalMaterial({ color: readColor("--bolt"), roughness: 0.55, clearcoat: 0.12 })
-    const oxide = new MeshPhysicalMaterial({ color: readColor("--steel"), roughness: 0.42, metalness: 0.6 })
+    const paint = new MeshStandardMaterial({ color: readColor("--bolt"), roughness: 0.55 })
+    const oxide = new MeshStandardMaterial({ color: readColor("--steel"), roughness: 0.42, metalness: 0.6 })
     const half = headHalf()
     const other = new Mesh(half, paint)
     other.rotation.y = Math.PI
@@ -105,7 +114,7 @@ export class Engine {
 
   private buildPlates() {
     return plates().map((geometry) => {
-      const material = new MeshPhysicalMaterial({ color: this.cold, roughness: 0.68, metalness: 0.15 })
+      const material = new MeshStandardMaterial({ color: this.cold, roughness: 0.68, metalness: 0.15 })
       const plate = new Mesh(geometry, material)
       castShadow(plate)
       return plate
@@ -120,7 +129,7 @@ export class Engine {
     const key = new DirectionalLight(0xffffff, 1.55)
     key.position.set(-4, 8, 6)
     key.castShadow = true
-    key.shadow.mapSize.set(1024, 1024)
+    key.shadow.mapSize.setScalar(this.gpu ? 1024 : 512)
     key.shadow.radius = 5
     key.shadow.normalBias = 0.03
     Object.assign(key.shadow.camera, { left: -5, right: 5, top: 6, bottom: -6 })
@@ -131,13 +140,17 @@ export class Engine {
     this.stage.add(key, rim, fill)
   }
 
-  prepare() {
-    return this.renderer.compileAsync(this.stage, this.camera)
+  async prepare() {
+    await this.renderer.compileAsync(this.stage, this.camera)
+    this.camera.position.z = 20
+    this.renderer.render(this.stage, this.camera)
   }
 
   resize() {
-    const { clientWidth, clientHeight } = this.options.canvas
-    this.renderer.setPixelRatio(this.ratio)
+    const { clientWidth, clientHeight, offsetLeft } = this.options.canvas
+    this.left = offsetLeft
+    const affordable = Math.sqrt(PIXEL_BUDGET / (clientWidth * clientHeight))
+    this.renderer.setPixelRatio(Math.min(this.ratio, affordable))
     this.renderer.setSize(clientWidth, clientHeight, false)
     this.camera.aspect = clientWidth / clientHeight
     this.unsettled = SETTLE_FRAMES
@@ -149,7 +162,9 @@ export class Engine {
   }
 
   poke() {
-    this.raycaster.setFromCamera(this.pointer, this.camera)
+    const { clientWidth } = this.options.canvas
+    const x = (((this.pointer.x + 1) / 2) * innerWidth - this.left) / clientWidth
+    this.raycaster.setFromCamera(new Vector2(x * 2 - 1, this.pointer.y), this.camera)
     if (this.frozen || !this.raycaster.intersectObject(this.bolt).length) return
     this.impulse += TAP_SPIN
     this.squash = 1
@@ -197,7 +212,7 @@ export class Engine {
   private fitInto(slot: DOMRect, extent: Extent) {
     const { clientWidth: width, clientHeight: height } = this.options.canvas
     const pixelsPerUnit = Math.max(Math.min(slot.width / extent.width, slot.height / extent.height), 1)
-    const x = width / 2 - (slot.x + slot.width / 2)
+    const x = width / 2 - (slot.x - this.left + slot.width / 2)
     const y = height / 2 - (slot.y + slot.height / 2)
     this.camera.position.set(0, 0, height / (2 * HALF_VIEW * pixelsPerUnit))
     this.camera.setViewOffset(width, height, x, y, width, height)
@@ -228,11 +243,11 @@ export class Engine {
   }
 
   private watchSpeed(delta: number) {
-    const late = delta > this.interval + 0.009 && delta < 0.2
-    this.slow = damp(this.slow, late ? 1 : 0, 0.8, delta)
-    if (this.slow < 0.85 || this.ratio <= 1) return
+    const late = delta > Math.max(this.interval, SMOOTH_FRAME) + 0.009
+    this.slow = damp(this.slow, late ? 1 : 0, 1.2, Math.min(delta, 0.2))
+    if (this.slow < 0.7 || this.ratio <= MIN_RATIO) return
     this.slow = 0
-    this.ratio = Math.max(1, this.ratio * 0.8)
+    this.ratio = Math.max(MIN_RATIO, this.ratio * RATIO_STEP)
     this.resize()
   }
 

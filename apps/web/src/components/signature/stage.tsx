@@ -7,6 +7,10 @@ import { currentView, inSteps, litCount } from "./scenes"
 import { useStill } from "./use-still"
 
 const root = () => document.documentElement
+const showStill = (reason: unknown) => {
+  console.warn(reason)
+  root().toggleAttribute("data-stage-failed", true)
+}
 const isControl = (target: EventTarget | null) =>
   target instanceof Element && target.closest("a, button, input")
 
@@ -20,6 +24,7 @@ async function startStage(canvas: HTMLCanvasElement, still: boolean, signal: Abo
   const story = sections.find((section) => section.dataset.scene === "story")
   if (story) story.dataset.step = "0"
   let drawn = 0
+  let step = "0"
 
   const draw = ({ timestamp }: FrameData) => {
     const elapsed = (timestamp - drawn) / 1000
@@ -28,7 +33,11 @@ async function startStage(canvas: HTMLCanvasElement, still: boolean, signal: Abo
     if (!view) return
     drawn = timestamp
     const progress = still ? inSteps(view.progress) : view.progress
-    if (view.name === "story") view.section.dataset.step = String(litCount(progress))
+    const lit = String(litCount(progress))
+    if (view.name === "story" && lit !== step) {
+      step = lit
+      view.section.dataset.step = lit
+    }
     engine.frame(Math.min(elapsed, 1), { ...view, progress })
   }
   const point = ({ clientX, clientY }: PointerEvent) => engine.point(clientX, clientY)
@@ -56,7 +65,7 @@ export function Stage() {
   const still = useStill()
   useEffect(() => {
     const controller = new AbortController()
-    if (canvas.current) startStage(canvas.current, still, controller.signal).catch(console.warn)
+    if (canvas.current) startStage(canvas.current, still, controller.signal).catch(showStill)
     return () => controller.abort()
   }, [still])
   return (
@@ -65,7 +74,7 @@ export function Stage() {
       className="pointer-events-none fixed inset-x-0 top-0 h-lvh overflow-hidden bg-oxide"
     >
       <Grooves className="grooves-page end-[-34vw] top-1/2 w-[190vw] -translate-y-1/2 max-md:end-[-70vw] max-md:top-[24svh] max-md:w-[240vw] md:end-[-22vw] md:w-[100vw]" />
-      <canvas key={String(still)} ref={canvas} className="stage relative size-full" />
+      <canvas key={String(still)} ref={canvas} className="stage absolute end-0 h-full w-full sm:w-3/5" />
     </div>
   )
 }

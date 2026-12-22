@@ -27,7 +27,12 @@
 }
 
 [data-stage-ready] .poster {
+  display: none;
   opacity: 0;
+}
+
+:root:not([data-stage-failed]) .still-stack {
+  display: none;
 }
 
 [data-stage-ready] [data-scene] {
@@ -41,6 +46,15 @@
   5%,
   100% {
     rotate: 180deg;
+  }
+}
+
+@keyframes load {
+  from {
+    rotate: 12deg;
+  }
+  to {
+    rotate: 372deg;
   }
 }
 
@@ -135,7 +149,17 @@
 @media (prefers-reduced-motion: no-preference) {
   .stage,
   .poster {
-    transition: opacity 500ms ease-out;
+    transition:
+      opacity 500ms ease-out,
+      display 500ms allow-discrete;
+  }
+
+  .poster {
+    animation: load 1.4s var(--ease-in-out) 8;
+  }
+
+  [data-stage-failed] .poster {
+    animation: none;
   }
 
   .headline-glyph {
@@ -276,12 +300,13 @@
       animation-range: entry 40% cover 42%;
     }
 
-    .grooves-turn {
+    .grooves {
+      will-change: rotate;
       animation: groove-turn linear both;
       animation-timeline: view();
     }
 
-    .grooves-page .grooves-turn {
+    .grooves-page {
       animation-timeline: scroll(root);
     }
 
@@ -292,7 +317,7 @@
   }
 }
 
-:root .grooves-turn,
+:root .grooves,
 :root .rod-thread {
   animation-play-state: running;
 }

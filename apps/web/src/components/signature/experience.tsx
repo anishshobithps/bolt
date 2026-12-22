@@ -8,7 +8,7 @@ import { watchLoops, watchRises } from "./page"
 import { Stage } from "./stage"
 import { useStill } from "./use-still"
 
-const scrolling = { autoRaf: false, anchors: true, lerp: 0.12 }
+const scrolling = { autoRaf: false, anchors: true, lerp: 0.2 }
 
 function useSharedTicker(lenis: RefObject<LenisRef | null>) {
   useEffect(() => {
