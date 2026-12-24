@@ -16,7 +16,7 @@ type Registry struct {
 	sources       []Source
 	searchers     map[string][]Source
 	defaultSearch string
-	logger        *slog.Logger
+	race          *race
 }
 
 func NewRegistry(logger *slog.Logger, defaultSearch string, sources ...Source) (*Registry, error) {
@@ -25,7 +25,7 @@ func NewRegistry(logger *slog.Logger, defaultSearch string, sources ...Source) (
 	if len(searchers[defaultSearch]) == 0 {
 		return nil, fmt.Errorf("default search %q is not offered by any source", defaultSearch)
 	}
-	return &Registry{sources: sources, searchers: searchers, defaultSearch: defaultSearch, logger: logger}, nil
+	return &Registry{sources: sources, searchers: searchers, defaultSearch: defaultSearch, race: newRace(logger)}, nil
 }
 
 func (r *Registry) Names() []string {
@@ -38,7 +38,7 @@ func (r *Registry) Names() []string {
 
 func (r *Registry) Resolve(ctx context.Context, query string, limit uint32) (*boltv1.ResolveResponse, error) {
 	if link, ok := parseLink(query); ok {
-		return firstSuccess(ctx, r.logger, r.forLink(link), func(src Source) (*boltv1.ResolveResponse, error) {
+		return firstSuccess(ctx, r.race, r.forLink(link), func(ctx context.Context, src Source) (*boltv1.ResolveResponse, error) {
 			return src.Load(ctx, query, limit)
 		})
 	}
@@ -46,7 +46,7 @@ func (r *Registry) Resolve(ctx context.Context, query string, limit uint32) (*bo
 	if terms == "" {
 		return nil, ErrEmptyQuery
 	}
-	return firstSuccess(ctx, r.logger, r.searchers[prefix], func(src Source) (*boltv1.ResolveResponse, error) {
+	return firstSuccess(ctx, r.race, r.searchers[prefix], func(ctx context.Context, src Source) (*boltv1.ResolveResponse, error) {
 		return src.Search(ctx, prefix, terms, limit)
 	})
 }
@@ -56,7 +56,7 @@ func (r *Registry) Stream(ctx context.Context, uri string) (*Stream, error) {
 	if !ok {
 		return nil, ErrUnsupported
 	}
-	return firstSuccess(ctx, r.logger, r.forLink(link), func(src Source) (*Stream, error) {
+	return firstSuccess(ctx, r.race, r.forLink(link), func(ctx context.Context, src Source) (*Stream, error) {
 		return src.Stream(ctx, uri)
 	})
 }
@@ -88,28 +88,6 @@ func (r *Registry) splitSearch(query string) (string, string) {
 		return prefix, strings.TrimSpace(terms)
 	}
 	return r.defaultSearch, strings.TrimSpace(query)
-}
-
-func firstSuccess[T any](ctx context.Context, logger *slog.Logger, candidates []Source, call func(Source) (T, error)) (T, error) {
-	var zero T
-	var failures []error
-	for _, src := range candidates {
-		result, err := call(src)
-		if err == nil {
-			return result, nil
-		}
-		if ctx.Err() != nil {
-			return zero, err
-		}
-		if !errors.Is(err, ErrUnsupported) {
-			logger.Warn("source failed", "source", src.Name(), "error", err)
-			failures = append(failures, fmt.Errorf("%s: %w", src.Name(), err))
-		}
-	}
-	if len(failures) == 0 {
-		return zero, ErrUnsupported
-	}
-	return zero, errors.Join(failures...)
 }
 
 func indexSearchers(sources []Source) map[string][]Source {

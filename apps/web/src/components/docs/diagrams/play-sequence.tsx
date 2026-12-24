@@ -27,6 +27,7 @@ const phases: Phase[] = [
     title: ["Join", "the channel"],
     messages: [
       { from: GATEWAY, to: DISCORD, text: "join the voice channel" },
+      { from: GATEWAY, to: RESOLVER, text: "ResolveStream" },
       { from: DISCORD, to: GATEWAY, text: "voice state and server update", reply: true },
       { from: GATEWAY, to: ENGINE, text: "Connect(session, token, endpoint)" },
     ],
@@ -34,7 +35,6 @@ const phases: Phase[] = [
   {
     title: ["Play it"],
     messages: [
-      { from: GATEWAY, to: RESOLVER, text: "ResolveStream" },
       { from: RESOLVER, to: GATEWAY, text: "URL, source address", reply: true },
       { from: GATEWAY, to: ENGINE, text: "Play(track, stream, volume, crossfade)" },
       { from: ENGINE, to: DISCORD, text: "encrypted Opus" },

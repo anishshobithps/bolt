@@ -8,6 +8,9 @@ description: The Elixir service that talks to Discord and runs one player for ea
 - **Queue.** A zipper: capped history, the current track and an Erlang `:queue` of what's
   next. Append, play-next, advance and back are amortised O(1); the queue holds up to
   5,000 tracks.
+- **Looking ahead.** A cold stream lookup takes several seconds, so the gateway starts it
+  while voice is still connecting. The next track is looked up when the current one starts,
+  and again within a second when a change to the queue puts a different track next.
 - **Engine nodes.** Engines come from `BOLT_ENGINE_NODES` or `BOLT_ENGINE_DNS`, re-resolved
   every 5 s. A new guild goes to the node with the fewest guilds, then the fewest playing.
   When a node drains or fails, its guilds move and resume from their last position.
@@ -17,7 +20,8 @@ description: The Elixir service that talks to Discord and runs one player for ea
 - **Persistence.** With `BOLT_DATABASE_URL`, settings and queues are saved to Postgres and
   queues come back after a restart. `Store.Migrator` retries migrations with backoff, so
   the gateway boots while Postgres is down. Writes are coalesced per guild, touch only the
-  changed fields, and stay queued until the database answers.
+  changed fields, and stay queued until the database answers. While a track plays, only its
+  position is saved, every 30 s.
 - **Owners.** On every READY the gateway reads the application from Discord. The owner is
   the user who owns the app, or for a team app the team owner and its admins. Only they
   can run `/owner`.

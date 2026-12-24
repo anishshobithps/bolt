@@ -23,4 +23,5 @@ bot runs entirely in memory.
 
 <PlaySequence />
 
-The last call warms the cache, so the next track starts without a cold lookup.
+The stream is looked up while voice connects, so the two waits overlap. The last call warms the
+cache, and the next track starts without a cold lookup.

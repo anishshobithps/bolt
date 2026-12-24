@@ -51,6 +51,7 @@ defmodule Bolt.Store do
     do: write({:settings, guild_id, Map.take(changes, Map.keys(@defaults))})
 
   def save_queue(guild_id, saved), do: write({:queue, guild_id, to_row(guild_id, saved)})
+  def save_progress(guild_id, progress), do: write({:progress, guild_id, progress})
   def forget_queue(guild_id), do: write({:forget, guild_id})
 
   def to_row(guild_id, saved) do

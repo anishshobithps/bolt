@@ -14,6 +14,9 @@ description: The Go service that handles search, metadata, stream URLs and IP ro
 - **Sources.** Each source is a package under `internal/source/` implementing
   `source.Source`. `BOLT_SOURCES` sets the order; the first success wins and a failure
   falls through to the next. A new source is one package and one line in `catalog()`.
+- **Slow sources.** When a source hasn't answered after 1.5 s, the next one is asked too
+  and the first reply wins. At most 2 of these backup lookups run at once, so a slow day at
+  YouTube can't fill every yt-dlp slot.
 - **youtube.** Native InnerTube search and video metadata over pooled HTTP/2: about 0.6 s
   per search and 0.2 s per link.
 - **ytdlp.** Streams, playlists (capped by `BOLT_PLAYLIST_LIMIT`) and every other site.

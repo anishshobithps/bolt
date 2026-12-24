@@ -70,4 +70,37 @@ defmodule Bolt.StoreDatabaseTest do
     Writer.flush()
     assert saved_for(@guild) == nil
   end
+
+  test "progress moves a saved queue along without touching its tracks" do
+    guild = @guild + 2
+    track = %Track{id: "youtube:a", title: "A", duration_ms: 60_000}
+    progress = %{voice_channel_id: 9, text_channel_id: 8, position_ms: 30_000}
+
+    saved = %{
+      voice_channel_id: 1,
+      text_channel_id: 2,
+      loop: :queue,
+      position_ms: 0,
+      current: track,
+      upcoming: [track]
+    }
+
+    expected = saved |> Map.merge(progress) |> Map.put(:guild_id, guild)
+
+    Store.save_queue(guild, saved)
+    Writer.flush()
+    Store.save_progress(guild, progress)
+    Writer.flush()
+    assert saved_for(guild) == expected
+
+    Store.save_queue(guild, saved)
+    Store.save_progress(guild, progress)
+    Writer.flush()
+    assert saved_for(guild) == expected
+
+    Store.forget_queue(guild)
+    Store.save_progress(guild, progress)
+    Writer.flush()
+    assert saved_for(guild) == nil
+  end
 end

@@ -138,7 +138,9 @@ func (s *Source) run(ctx context.Context, op string, addr netip.Addr, attempt in
 	err := cmd.Wait()
 	s.untrack(cmd.Process.Pid)
 	_ = killGroup(cmd.Process.Pid)
-	s.record(op, addr, attempt, cmd, started, err, stderr.String())
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		s.record(op, addr, attempt, cmd, started, err, stderr.String())
+	}
 	if err != nil {
 		return nil, &processError{err: err, stderr: strings.TrimSpace(stderr.String()), crashed: crashed(cmd)}
 	}

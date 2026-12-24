@@ -16,6 +16,7 @@ defmodule Bolt.Player do
   @page_size 10
   @position_save_ms 30_000
   @reconnect_ms 3_000
+  @warm_after_ms 1_000
   @filter_keys [:eq, :normalize, :compressor]
 
   defstruct [
@@ -27,6 +28,7 @@ defmodule Bolt.Player do
     :idle_timer,
     :now_playing,
     :transition_timer,
+    :warmed,
     connected: false,
     paused: false,
     stalled: false,
@@ -317,6 +319,9 @@ defmodule Bolt.Player do
     end
   end
 
+  def handle_info(:warm_next, %{status: status} = state) when status in [:playing, :paused],
+    do: {:noreply, warm(state, Queue.peek(state.queue))}
+
   def handle_info(:idle_timeout, %{status: :idle} = state) do
     Store.forget_queue(state.guild_id)
     {:stop, :normal, disconnect(state)}
@@ -325,10 +330,9 @@ defmodule Bolt.Player do
   def handle_info(_message, state), do: {:noreply, state}
 
   defp on_engine({:track_started, %{position_ms: position_ms}}, state) do
-    if next = Queue.peek(state.queue), do: Resolver.warm(next.uri)
-
     state =
-      %{cancel_idle(state) | status: :playing, stalled: false}
+      %{cancel_idle(state) | status: :playing, stalled: false, warmed: nil}
+      |> warm(Queue.peek(state.queue))
       |> at_position(position_ms)
       |> post_now_playing()
 
@@ -480,7 +484,28 @@ defmodule Bolt.Player do
 
     if state.connected,
       do: resolve(state, track, start_ms, Keyword.get(opts, :crossfade_ms, 0)),
-      else: %{state | status: :pending}
+      else: warm(%{state | status: :pending}, track)
+  end
+
+  defp warm_later(%{status: status} = state) when status in [:playing, :paused] do
+    case Queue.peek(state.queue) do
+      %{id: id} when id != state.warmed ->
+        Process.send_after(self(), :warm_next, @warm_after_ms)
+        state
+
+      _ ->
+        state
+    end
+  end
+
+  defp warm_later(state), do: state
+
+  defp warm(state, nil), do: state
+  defp warm(%{warmed: id} = state, %{id: id}), do: state
+
+  defp warm(state, track) do
+    Resolver.warm(track.uri)
+    %{state | warmed: track.id}
   end
 
   defp resolve(state, track, start_ms, crossfade_ms) do
@@ -663,7 +688,7 @@ defmodule Bolt.Player do
     %{state | now_playing: nil}
   end
 
-  defp changed(state), do: state |> refresh() |> persist()
+  defp changed(state), do: state |> warm_later() |> refresh() |> persist()
 
   defp persist(%{queue: %Queue{current: nil, size: 0}} = state) do
     Store.forget_queue(state.guild_id)
@@ -676,17 +701,27 @@ defmodule Bolt.Player do
   end
 
   defp save_position(state) do
-    if now() - state.saved_at >= @position_save_ms, do: persist(state), else: state
+    if now() - state.saved_at >= @position_save_ms, do: persist_progress(state), else: state
+  end
+
+  defp persist_progress(state) do
+    Store.save_progress(state.guild_id, progress_of(state))
+    %{state | saved_at: now()}
   end
 
   defp saved_of(state) do
+    Map.merge(progress_of(state), %{
+      loop: state.queue.loop,
+      current: state.queue.current,
+      upcoming: Queue.upcoming(state.queue)
+    })
+  end
+
+  defp progress_of(state) do
     %{
       voice_channel_id: state.channel_id,
       text_channel_id: state.text_channel_id,
-      loop: state.queue.loop,
-      position_ms: live_position(state),
-      current: state.queue.current,
-      upcoming: Queue.upcoming(state.queue)
+      position_ms: live_position(state)
     }
   end
 

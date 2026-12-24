@@ -106,6 +106,39 @@ defmodule Bolt.PlayerTest do
     end
   end
 
+  describe "looking up streams ahead of time" do
+    test "starts while the voice connection is still being made" do
+      state = player(status: :idle, queue: Queue.new())
+      {:reply, {:ok, _}, state} = Player.handle_call({:enqueue, [@a], :end}, self(), state)
+
+      assert {state.status, state.connected, state.warmed} == {:pending, false, "a"}
+    end
+
+    test "covers a new next track, and skips one that was already looked up" do
+      ready = player(status: :playing, warmed: "b")
+      {:reply, {:ok, _}, _} = Player.handle_call({:enqueue, [@a], :end}, self(), ready)
+
+      state = player(status: :playing, queue: Queue.restore(@a, [], :off))
+      {:reply, {:ok, _}, state} = Player.handle_call({:enqueue, [@b], :end}, self(), state)
+
+      assert_receive :warm_next, 2_000
+      refute_received :warm_next
+      assert info(:warm_next, state).warmed == "b"
+    end
+
+    test "is refreshed when a track starts, in case the last lookup expired" do
+      state = cast({:engine, {:track_started, %{position_ms: 0}}}, player(warmed: "stale"))
+
+      assert state.warmed == "b"
+    end
+
+    test "waits for the current track when nothing is playing yet" do
+      state = player(status: :loading)
+
+      assert info(:warm_next, state) == state
+    end
+  end
+
   test "a stream that arrives after the engine was lost waits for the reconnect" do
     state = player(status: :pending)
 
